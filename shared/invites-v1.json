@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "url": "https://twogether.example.test/invite#A10FC39BB2",
+      "code": "A10FC39BB2"
+    },
+    {
+      "url": "https://twogether.example.test/invite#a10fc39bb2",
+      "code": "A10FC39BB2"
+    },
+    {
+      "url": "A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite#0",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite#A10FC39BB20",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite#A10FC3O9BB",
+      "code": null
+    },
+    {
+      "url": "http://twogether.example.test/invite#A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test.bad.test/invite#A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test@bad.test/invite#A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test:80/invite#A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite?code=A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite#%4110FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite#A10FC39BB2/more",
+      "code": null
+    },
+    {
+      "url": " https://twogether.example.test/invite#A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/invite#A10FC39BB2\n",
+      "code": null
+    },
+    {
+      "url": "twogether://invite#A10FC39BB2",
+      "code": null
+    },
+    {
+      "url": "https://twogether.example.test/delete#A10FC39BB2",
+      "code": null
+    }
+  ]
+}

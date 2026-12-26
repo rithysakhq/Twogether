@@ -1,0 +1,133 @@
+name: Twogether
+options:
+  bundleIdPrefix: app.twogether
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  xcodeVersion: "27.0"
+packages:
+  TwogetherKit:
+    path: TwogetherKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_PREVIEWS: YES
+    ENABLE_TESTABILITY: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+  configs:
+    Release:
+      ENABLE_TESTABILITY: NO
+targetTemplates:
+  client:
+    type: application
+    sources: [Shared]
+    dependencies:
+      - package: TwogetherKit
+    settings:
+      base:
+        INFOPLIST_KEY_CFBundleDisplayName: Twogether
+        INFOPLIST_KEY_CFBundleName: Twogether
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: Berry
+      configs:
+        Debug:
+          INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record a short private answer. You can always write instead."
+targets:
+  Twogether:
+    templates: [client]
+    platform: iOS
+    sources: [iOS]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.twogether.letters
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: app.twogether.letters.local
+  TwogetherMac:
+    templates: [client]
+    platform: macOS
+    sources: [Mac]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.twogether.mac
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.lifestyle
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: app.twogether.mac.local
+          ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+          ENABLE_RESOURCE_ACCESS_AUDIO_INPUT: YES
+          ENABLE_USER_SELECTED_FILES: readwrite
+          CODE_SIGN_IDENTITY: "-"
+  TwogetherTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - package: TwogetherKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.twogether.ios.tests
+  TwogetherMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests, MacTests, Shared, TwogetherKit/Tests/TwogetherKitTests/SyntheticTone.swift]
+    dependencies:
+      - package: TwogetherKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.twogether.mac.tests
+        CODE_SIGN_IDENTITY: "-"
+  TwogetherUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Twogether
+    settings:
+      base:
+        TEST_TARGET_NAME: Twogether
+        PRODUCT_BUNDLE_IDENTIFIER: app.twogether.ios.uitests
+schemes:
+  Twogether:
+    build:
+      targets:
+        Twogether: all
+        TwogetherTests: [test]
+        TwogetherUITests: [test]
+    run:
+      config: Debug
+    test:
+      gatherCoverageData: false
+      targets:
+        - TwogetherTests
+        - TwogetherUITests
+  TwogetherMac:
+    build:
+      targets:
+        TwogetherMac: all
+        TwogetherMacTests: [test]
+    run:
+      config: Debug
+    test:
+      gatherCoverageData: false
+      targets:
+        - TwogetherMacTests

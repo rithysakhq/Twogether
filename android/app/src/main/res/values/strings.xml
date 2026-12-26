@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name" translatable="false">Twogether</string>
+    <string name="today">Today</string>
+    <string name="memories">Memories</string>
+    <string name="us">Us</string>
+    <string name="welcome">A little closer, one question at a time.</string>
+    <string name="intro">Leave a note for the person you miss. Your answers open together, whenever you’re both ready.</string>
+    <string name="show_me_how">Show me how</string>
+    <string name="open_both">Open both notes</string>
+    <string name="example_question">What ordinary thing do you miss doing side by side?</string>
+    <string name="get_started">Get started</string>
+    <string name="send_note">Send my note</string>
+    <string name="write_note">Write your note…</string>
+    <string name="pair">Pair with my partner</string>
+    <string name="create_invite">Create an invitation</string>
+    <string name="share_invite">Share invitation</string>
+</resources>

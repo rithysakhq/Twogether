@@ -1,0 +1,20 @@
+{
+  "name": "twogether-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.14" },
+  "scripts": {
+    "types": "node local/catalog.mjs",
+    "measure": "node performance.mjs",
+    "start": "node local/server.mjs",
+    "demo": "node local/demo.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "inbox": "node local/inbox.mjs"
+  },
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "exit-hook": "5.1.0",
+    "pg": "8.23.1"
+  }
+}

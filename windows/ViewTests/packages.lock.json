@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows10.0.19041": {
+      "System.Security.Cryptography.ProtectedData": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw=="
+      },
+      "letters": {
+        "type": "Project"
+      },
+      "twogether": {
+        "type": "Project",
+        "dependencies": {
+          "Letters": "[1.0.0, )",
+          "System.Security.Cryptography.ProtectedData": "[10.0.16, )"
+        }
+      }
+    }
+  }
+}
