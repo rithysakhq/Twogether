@@ -20,6 +20,8 @@ The local gateway stands in for GoTrue and PostgREST. It implements the OTP, ema
 |---|---|---|
 | state | none | me, optional pair and today |
 | profile | name, optional IANA zone | state, future invitations use this zone |
+| language | language set to en or es | reader-specific questions, independent of the other account |
+| visit | pair, visit as ISO date or empty string, expected previous date or empty string | state with optional shared visit date, conflicting edits return visit_changed |
 | invite, cancelInvite | none | state, new code and expiry only at issue |
 | join | code | paired state |
 | answer | pair, day, prompt, text or base64 audio | state, exact repeat allowed |
@@ -47,3 +49,5 @@ The third migration backfills contiguous completion runs, records each new run w
 Migration four adds a weekly projection to the same history operation. It runs after the usual authenticated relationship check and lock. A week begins Monday in the couple's time zone. Clients may draft the current week before Sunday or look back at an earlier one. Only days that both people answered and the current reader personally marked as a favourite are eligible. The ordered result has at most seven rows. It carries only the question, date, the author's text and a voice indicator. Weekly edits and sharing consent never go to this server.
 
 The standalone [Storage rehearsal](../docs/transition.md#optional-storage-policy-rehearsal) is excluded from default migrations. The suite exercises the proposed policy with disposable Storage metadata fixtures. The app itself serves a bounded clip from the private database through the same authenticated reveal check on each playback.
+
+Migration five keeps question IDs fixed across English and Spanish. English is the default when the account has no language field. Search matches the reader’s translated question and both original replies only after reveal. Voice stays unmodified. The next visit is a date in the couple calendar. Load the latest state before editing. Pass the previously observed date as `expected` and an empty string to clear the date. The server validates both memberships, the relationship key and the shared day under the same lock as answering. Unpairing makes the date inaccessible. Re-pairing starts without a plan.
