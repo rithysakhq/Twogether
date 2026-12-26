@@ -64,7 +64,7 @@ fun SundayEditor(model: LetterViewModel, state: LetterState, close: () -> Unit) 
         }
         key(week, review, refresh) {
             LetterPage {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                if (!review) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf("previous", "this").forEachIndexed { index, choice ->
                         SegmentedButton(
                             selected = week == choice,

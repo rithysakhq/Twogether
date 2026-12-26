@@ -30,11 +30,21 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun LetterPage(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 660.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(Spacing.gutter),
-            verticalArrangement = Arrangement.spacedBy(Spacing.gap), content = content)
+fun LetterPage(
+    compact: Boolean = false,
+    footer: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 660.dp).fillMaxWidth().weight(1f)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.gutter, vertical = if (compact) Spacing.small else Spacing.gutter),
+            verticalArrangement = Arrangement.spacedBy(if (compact) Spacing.small else Spacing.gap),
+            content = content)
+        if (footer != null) {
+            Box(Modifier.widthIn(max = 660.dp).fillMaxWidth()
+                .padding(horizontal = Spacing.gutter, vertical = Spacing.micro)) { footer() }
+        }
     }
 }
 

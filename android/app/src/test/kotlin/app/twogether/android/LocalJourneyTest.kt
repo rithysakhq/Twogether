@@ -70,8 +70,8 @@ class LocalJourneyTest {
     private fun tap(label: String, scroll: Boolean = true) {
         waitFor(label)
         val node = app.onNodeWithText(label)
-        if (scroll) node.performScrollTo()
-        node.performClick()
+        if (scroll && !node.isDisplayed()) node.performScrollTo()
+        node.assertIsDisplayed().performClick()
     }
 
     private fun type(value: String, index: Int = 0) {
@@ -190,6 +190,7 @@ class LocalJourneyTest {
                 waitFor("Send my note")
                 scale = 1.55f
                 capture("today-large")
+                app.onNodeWithText("Send my note").assertIsDisplayed().assertIsNotEnabled()
                 scale = 1f
                 tap("Record a voice note · 45 sec")
                 app.runOnIdle {
@@ -213,6 +214,7 @@ class LocalJourneyTest {
             }
 
             type("The rosemary by our gate")
+            capture("writing-" + turn)
             tap("Send my note")
             if (turn == 2) {
                 waitFor("Sent and sealed")
@@ -245,6 +247,7 @@ class LocalJourneyTest {
             waitFor("Open share sheet")
             app.onNodeWithText("Dear Fern, our Sunday walk.").assertExists()
             capture("review-" + turn)
+            app.onNodeWithText("Last week").assertDoesNotExist()
             tap("Back to editing")
             tap("Done", scroll = false)
             tap("Our Sunday Letter")
@@ -295,12 +298,21 @@ class LocalJourneyTest {
             waitFor("Create an invitation")
             assertTrue(state().history.isEmpty())
             assertNull(state().snapshot?.today)
-            app.waitUntil(timeoutMillis = 8000) { store.saved?.contains("our Sunday walk") != true }
+            // Flush the main dispatcher as the encrypted write and read return from IO.
+            app.waitUntil("Purge the former couple's edits", timeoutMillis = 8000) {
+                app.runOnIdle { store.saved?.contains("our Sunday walk") == false }
+            }
+            val retained = runBlocking { store.read() }
+            assertFalse(requireNotNull(retained).contains("our Sunday walk"))
+            assertFalse(retained.contains(key.pair))
             write("denied-" + turn)
         }
         tap("Sign out")
         waitFor("Show me how")
-        app.waitUntil(timeoutMillis = 8000) { store.saved == null }
+        app.waitUntil("Remove local account", timeoutMillis = 8000) {
+            app.runOnIdle { store.saved == null }
+        }
+        assertNull(runBlocking { store.read() })
         runBlocking { api.signOut(guest) }
     }
 }

@@ -19,25 +19,48 @@ import java.time.format.FormatStyle
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun Today(model: LetterViewModel, state: LetterState) {
+fun Today(model: LetterViewModel, state: LetterState, railMark: Boolean) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // An unusually short landscape keyboard still needs room for a line of text.
+        val compact = maxHeight < 630.dp
+        val keepSendVisible = maxHeight >= 240.dp &&
+            (compact || WindowInsets.isImeVisible || LocalDensity.current.fontScale >= 1.25f)
+        TodayPage(model, state, compact, railMark, keepSendVisible)
+    }
+}
+
+@Composable
+private fun TodayPage(
+    model: LetterViewModel, state: LetterState, compact: Boolean, railMark: Boolean, keepSendVisible: Boolean,
+) {
     val pair = state.snapshot?.pair ?: return
     val day = state.snapshot?.today ?: return
     val focus = LocalFocusManager.current
     var recording by remember(day.id, day.state) { mutableStateOf(false) }
-    LetterPage {
+    val send: @Composable () -> Unit = {
+        Action(if (state.pending) "Retry sending" else stringResource(R.string.send_note),
+            enabled = !recording && (state.draft.isNotBlank() || state.voice != null) && state.length <= 1500,
+            busy = state.busy) {
+            focus.clearFocus()
+            model.run { answer() }
+        }
+    }
+    val pinned = keepSendVisible && day.state == Phase.Open && !recording
+    LetterPage(compact, footer = if (pinned) send else null) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Kicker(if (day.unlocked) "Both notes are open" else "A note for " + pair.partner)
                 Detail(LocalDate.parse(day.id).format(DateTimeFormatter.ofPattern("EEEE, d MMMM")))
             }
-            Mark(72)
+            if (!railMark) Mark(if (compact) 48 else 72)
         }
-        Text(day.question, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+        Text(day.question, style = if (compact) MaterialTheme.typography.headlineMedium
+            else MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
         when (day.state) {
             Phase.Open -> {
                 OutlinedTextField(
                     state.draft, model.letters::edit, Modifier.fillMaxWidth(),
-                    enabled = !state.busy, minLines = 4, maxLines = 12,
+                    enabled = !state.busy, minLines = if (compact) 3 else 4, maxLines = 12,
                     label = { Text(stringResource(R.string.write_note)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     isError = state.length > 1500,
@@ -53,16 +76,12 @@ fun Today(model: LetterViewModel, state: LetterState) {
                         }
                     })
                 if (Demo.enabled) key(day.id) { VoiceControls(model, state, recording) { recording = it } }
-                Action(if (state.pending) "Retry sending" else stringResource(R.string.send_note),
-                    enabled = !recording && (state.draft.isNotBlank() || state.voice != null) && state.length <= 1500, busy = state.busy) {
-                    focus.clearFocus()
-                    model.run { answer() }
-                }
-                when {
+                if (!pinned && !recording) send()
+                if (!state.pending) when {
                     day.skipRequested -> Detail("You offered to skip. The day stays open unless you both agree.")
                     day.partnerSkip -> Detail("Your partner offered a day off. Agree to skip, or send a note to keep today’s question.")
                 }
-                if (!recording) Quiet(when {
+                if (!recording && !state.pending) Quiet(when {
                     day.skipRequested -> "Withdraw skip request"
                     day.partnerSkip -> "Agree to skip today"
                     else -> "Suggest skipping today"

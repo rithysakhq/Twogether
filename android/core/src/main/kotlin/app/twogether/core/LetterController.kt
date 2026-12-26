@@ -93,6 +93,10 @@ class LetterController(
         catch (_: Exception) { set { it.copy(message = ServiceFailure("secure_storage").guidance) } }
     }
 
+    // Complete a confirmed state transition even when the foreground lifecycle
+    // stops during the vault write. Keep network calls and edit delays cancellable.
+    private suspend fun commitStorage() = withContext(NonCancellable) { persist() }
+
     suspend fun start() {
         if (started) return
         started = true
@@ -178,7 +182,12 @@ class LetterController(
         val changed = value != view.snapshot || offer != view.invitation || reminder != view.reminder
         if (!keep) draftJob?.cancel()
         if (resetPages) searchVersion++
-        weekly = weekly.filter { it.key.author == value.me.id && it.key.pairId == value.pair?.id }
+        val retained = weekly.filter { it.key.author == value.me.id && it.key.pairId == value.pair?.id }
+        val purged = retained.size != weekly.size
+        if (purged) {
+            savingWeekly?.cancel()
+            weekly = retained
+        }
         val step = when {
             value.me.name.isEmpty() -> Step.Name
             value.pair == null -> Step.Pair
@@ -197,7 +206,7 @@ class LetterController(
                 loadingHistory = !resetPages && it.loadingHistory,
                 message = if (it.offline) null else it.message)
         }
-        if (changed) persist()
+        if (changed || purged) commitStorage()
     }
 
     suspend fun requestCode(name: String, email: String) = action {
@@ -399,7 +408,7 @@ class LetterController(
         weekly = emptyList()
         session = null
         set { LetterState(starting = false) }
-        persist()
+        commitStorage()
     }
 
     suspend fun sunday(week: String): SundayLetter? {
@@ -411,7 +420,7 @@ class LetterController(
             val retained = weekly.filter { it.key.ending != page.ending || it.key == page.key }
             if (retained.size != weekly.size) {
                 weekly = retained
-                persist()
+                commitStorage()
             }
             page.takeIf { current == session && pair == view.snapshot?.pair?.id }
         } catch (error: CancellationException) { throw error }

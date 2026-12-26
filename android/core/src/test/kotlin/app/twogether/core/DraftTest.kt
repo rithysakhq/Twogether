@@ -1,7 +1,10 @@
 package app.twogether.core
 
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import kotlin.test.*
 
@@ -93,6 +96,54 @@ class DraftTest {
         resumed.signOut()
         assertNull(alerts.posted)
         assertNull(vault.data)
+    }
+
+    @Test fun lifecycleCancellationCannotUndoDepartureOrSignOut() = runBlocking {
+        class BlockingVault : Vault {
+            var stored: String? = null
+            var started = CompletableDeferred<Unit>()
+            var resume = CompletableDeferred<Unit>()
+            var paused = false
+            override suspend fun read() = stored
+            override suspend fun write(value: String?) {
+                if (paused) {
+                    started.complete(Unit)
+                    resume.await()
+                }
+                stored = value
+            }
+        }
+        val api = TestService()
+        val vault = BlockingVault()
+        val controller = LetterController(api, vault, this)
+        controller.start()
+        controller.verify("")
+        val letter = SundayLetter("one", "two", "2026-07-19", listOf(
+            PersonalExport.Entry("2026-07-18", "A place?", "The river", false)))
+        controller.editLetter(letter, "Remember the bridge")
+        controller.edit("A private draft")
+        controller.persist()
+        assertTrue(requireNotNull(vault.stored).contains("Remember the bridge"))
+        suspend fun leaveDuringWrite(action: suspend () -> Unit) {
+            vault.paused = true
+            vault.started = CompletableDeferred()
+            vault.resume = CompletableDeferred()
+            val task = launch { action() }
+            withTimeout(2500) { vault.started.await() }
+            task.cancel()
+            vault.resume.complete(Unit)
+            task.join()
+            vault.paused = false
+        }
+        api.snapshot = Snapshot(api.snapshot.me)
+        leaveDuringWrite { controller.refresh() }
+        assertEquals(Step.Pair, controller.state.value.step)
+        val local = Wire.format.parseToJsonElement(requireNotNull(vault.stored)).jsonObject
+        assertTrue(local["weekly"]?.jsonArray.isNullOrEmpty())
+        assertEquals(JsonNull, local["open"] ?: JsonNull)
+        assertEquals(JsonNull, local["draft"] ?: JsonNull)
+        leaveDuringWrite { controller.signOut() }
+        assertNull(vault.stored)
     }
 
     @Test fun rotateInvitationOnAnotherDevice() = runBlocking {
