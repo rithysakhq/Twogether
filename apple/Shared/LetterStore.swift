@@ -183,7 +183,7 @@ final class LetterStore {
         } else if let invite = value.invite {
             try vault.save(invite, key("invite"))
             invitation = invite
-        } else if invitation?.valid == false {
+        } else if let prior = invitation, !prior.valid || prior.id == nil || prior.id != value.invitationId {
             invitation = nil
             try vault.remove(key("invite"))
         }
@@ -285,6 +285,7 @@ final class LetterStore {
         busy = true
         defer { busy = false }
         var args = arguments
+        if op == .invite || op == .cancelInvite { args["expected"] = snapshot?.invitationId ?? "" }
         if let pair = snapshot?.pair { args["pair"] = pair.id }
         message = nil
         do {
@@ -299,7 +300,7 @@ final class LetterStore {
         } catch {
             report(error)
             if let code = (error as? ServiceError)?.code,
-               ["day_changed","pair_changed","already_sent","skipped","already_paired","visit_changed"].contains(code) {
+               ["day_changed","pair_changed","already_sent","skipped","already_paired","visit_changed","invite_changed"].contains(code) {
                 do { try apply(try await api.snapshot(Envelope(.state), as: session)) }
                 catch { report(error) }
             }

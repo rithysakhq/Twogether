@@ -55,7 +55,13 @@ async Task<Session> Register(string name)
 var first = await Register("Willow");
 var second = await Register("Ivy");
 var stranger = await Register("Poplar");
-var code = (await api.State(first, "invite")).Invite!.Code;
+var issued = await api.State(first, "invite", new { expected = "" });
+var current = await api.State(first);
+Require(current.Invite == null && current.InvitationId != null && current.InvitationId == issued.Invite!.Id,
+    "resume only returns a non-redeemable revision");
+var replacement = await api.State(first, "invite", new { expected = current.InvitationId });
+Require(replacement.InvitationId != current.InvitationId, "rotated code");
+var code = replacement.Invite!.Code;
 var linked = await api.State(second, "join", new { code });
 var key = linked.Key!;
 var planned = await api.State(first, "visit", new { pair = key.Pair, visit = key.Day, expected = "" });

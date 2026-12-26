@@ -43,6 +43,12 @@ struct Pairing: View {
                         }.actionStyle()
                     }.stationery()
                     QuietButton("Cancel invitation") { Task { await store.perform(.cancelInvite) } }
+                } else if store.snapshot?.invitationId != nil {
+                    Text("You have a code on another device. Replacing it here will make the old code stop working.").foregroundStyle(Paper.muted)
+                    Primary("Replace previous code", symbol: "envelope", busy: store.busy) {
+                        Task { await store.perform(.invite) }
+                    }
+                    QuietButton("Cancel invitation") { Task { await store.perform(.cancelInvite) } }
                 } else {
                     Text("Invite the one person you’d like to trade notes with. Your code works once and expires after a day.")
                         .lineSpacing(4).foregroundStyle(Paper.muted)

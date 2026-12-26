@@ -22,6 +22,7 @@ class Trouble(Exception):
         "invalid_code": "That code didn’t work. Check the six digits or request another.",
         "name_required": "Use a first name of up to 48 characters.",
         "slow_down": "Too many tries. Give it a little time and try again.",
+        "invite_changed": "Your invitation changed on another device. Check the latest one before trying again.",
         "expired": "That invitation has expired or been used. Ask for a new one.",
         "self": "This code is yours. Send it to your partner.",
         "already_paired": "One of you is already paired.",
@@ -118,7 +119,10 @@ class Journal:
         if result.get("pair"):
             self.invite = None
         else:
-            self.invite = live_invite(result.get("invite") or self.invite)
+            previous = self.invite
+            if previous and (not previous.get("id") or previous["id"] != result.get("invitationId")):
+                previous = None
+            self.invite = live_invite(result.get("invite") or previous)
         if (result.get("today", {}).get("state") != "open"
                 or (self.draft and self.draft["key"] != key(result))):
             self.draft = None

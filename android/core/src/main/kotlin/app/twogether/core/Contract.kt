@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PairInfo(
     val id: String, val partner: String, val since: String, val zone: String, val streak: Int, val visit: String? = null,
 )
-@Serializable data class Invitation(val code: String, val expires: String) {
+@Serializable data class Invitation(val code: String, val expires: String, val id: String? = null) {
     fun valid(now: Instant = Instant.now()) = Instant.parse(expires).isAfter(now)
 }
 @Serializable data class Snapshot(
@@ -16,6 +16,7 @@ import kotlinx.serialization.Serializable
     val pair: PairInfo? = null,
     val today: Day? = null,
     val invite: Invitation? = null,
+    val invitationId: String? = null,
 ) {
     fun validated(session: Session): Snapshot {
         if (me.id != session.user.id || (pair == null) != (today == null) || today?.consistent == false)
@@ -64,6 +65,7 @@ class ServiceFailure(val code: String) : Exception(code) {
         "name_required" -> "Enter a first name of up to 48 characters."
         "slow_down" -> "Take a little break. Try again in 15 minutes."
         "self" -> "That’s your own code. Enter your partner’s instead."
+        "invite_changed" -> "Your invitation changed on another device. Check the latest one before trying again."
         "expired" -> "That invitation is no longer available. Ask for a fresh code."
         "already_paired" -> "One of you is already paired. No connections were changed."
         "pair_changed" -> "Your connection changed. Refresh to see who you’re paired with."

@@ -50,6 +50,7 @@ export type PrivateRows = {
     owner_id: string
     code_hash: Uint8Array
     expires_at: string
+    revision: string
   }
   members: {
     person: string

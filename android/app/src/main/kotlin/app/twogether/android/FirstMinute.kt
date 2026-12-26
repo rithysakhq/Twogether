@@ -208,6 +208,11 @@ fun Pairing(model: LetterViewModel, state: LetterState) {
                 }
                 Quiet("Cancel invitation") { model.run { perform(Operation.CancelInvite) } }
             }
+            state.snapshot?.invitationId != null -> {
+                Detail("You have a code on another device. Replacing it here will make the old code stop working.")
+                Action("Replace previous code", busy = state.busy) { model.run { perform(Operation.Invite) } }
+                Quiet("Cancel invitation") { model.run { perform(Operation.CancelInvite) } }
+            }
             else -> {
                 Text("Invite the one person you’d like to trade notes with. Your code works once and expires after a day.")
                 Action(stringResource(R.string.create_invite), busy = state.busy) { model.run { perform(Operation.Invite) } }

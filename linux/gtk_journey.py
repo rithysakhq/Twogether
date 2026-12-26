@@ -95,6 +95,14 @@ def journey():
     tap("Create an invitation")
     yield
     assert app.book.invite
+    peer_api.state(app.book.session, "invite")
+    app.refresh()
+    yield
+    assert app.book.invite is None and app.book.state["invitationId"]
+    capture("replaced")
+    tap("Replace previous code")
+    yield
+    assert app.book.invite and app.book.state["invitationId"] == app.book.invite["id"]
     partner = "finch@example.test"
     peer_api.request(partner)
     peer = peer_api.verify(partner, token(partner))

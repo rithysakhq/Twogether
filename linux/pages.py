@@ -125,6 +125,10 @@ class Pages:
                 panel.append(primary("Copy invitation code", self.copy_invite))
                 body.append(panel)
                 body.append(action("Cancel invitation", lambda: self.change("cancelInvite")))
+            elif self.book.state.get("invitationId"):
+                body.append(label("You have a code on another device. Replacing it here will make the old code stop working."))
+                body.append(primary("Replace previous code", lambda: self.change("invite")))
+                body.append(action("Cancel invitation", lambda: self.change("cancelInvite")))
             else:
                 body.append(label("Invite the one person you’d like to trade notes with. Your code works once and expires after a day."))
                 body.append(primary("Create an invitation", lambda: self.change("invite")))

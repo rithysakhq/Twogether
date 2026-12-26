@@ -133,7 +133,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         catch (error: Exception) {
             fail(error)
             if (error is ServiceFailure && error.code in setOf(
-                    "day_changed", "pair_changed", "already_sent", "already_paired", "skipped", "visit_changed")) {
+                    "day_changed", "pair_changed", "already_sent", "already_paired", "skipped", "visit_changed", "invite_changed")) {
                 try { session?.let { apply(api.snapshot(it)) } }
                 catch (cancel: CancellationException) { throw cancel }
                 catch (retry: Exception) { fail(retry) }
@@ -146,7 +146,9 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         val pairChanged = value.pair?.id != view.snapshot?.pair?.id
         val resetPages = pairChanged || value.me.language != view.snapshot?.me?.language
         val keep = value.today?.state == Phase.Open && value.key == view.snapshot?.key
-        val offer = if (value.pair != null) null else value.invite ?: view.invitation?.takeIf { it.valid() }
+        val offer = if (value.pair != null) null else value.invite ?: view.invitation?.takeIf {
+            it.valid() && it.id != null && it.id == value.invitationId
+        }
         val changed = value != view.snapshot || offer != view.invitation
         if (!keep) draftJob?.cancel()
         if (resetPages) searchVersion++
@@ -225,6 +227,8 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         if (arguments.containsKey("pair") && arguments["pair"] != view.snapshot?.pair?.id)
             throw ServiceFailure("pair_changed")
         val args = arguments.toMutableMap()
+        if (op == Operation.Invite || op == Operation.CancelInvite)
+            args["expected"] = view.snapshot?.invitationId.orEmpty()
         view.snapshot?.pair?.let { args["pair"] = it.id }
         if (op == Operation.CancelInvite) {
             val result = api.snapshot(current, op, args)

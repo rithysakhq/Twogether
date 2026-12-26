@@ -107,7 +107,7 @@ public partial class MainWindow : Window
         {
             if (error.Code == "signed_out") Clear();
             if (error.Code == "offline") offline = true;
-            if (error.Code is "day_changed" or "pair_changed" or "already_sent" or "visit_changed")
+            if (error.Code is "day_changed" or "pair_changed" or "already_sent" or "visit_changed" or "invite_changed")
             {
                 try { await Refresh(); } catch (ServiceException) { }
             }
@@ -207,7 +207,8 @@ public partial class MainWindow : Window
             destination = null;
         }
         if (next.Key != draft?.Key || next.Today?.State != "open") draft = null;
-        if (next.Pair != null || invite is { Valid: false }) invite = null;
+        if (next.Pair != null || invite is not { Valid: true, Id: not null } || invite.Id != next.InvitationId)
+            invite = null;
         if (next.Invite != null) invite = next.Invite;
         offline = false;
         Persist();
@@ -219,6 +220,8 @@ public partial class MainWindow : Window
     private async Task Change(string operation, object? arguments = null, Screen? destination = null)
     {
         if (session == null) return;
+        if (operation is "invite" or "cancelInvite")
+            arguments = new { expected = state?.InvitationId ?? "" };
         var next = await api.State(session, operation, arguments);
         if (operation == "cancelInvite") invite = null;
         Apply(next, destination);
@@ -362,6 +365,12 @@ public partial class MainWindow : Window
                     }
                     return Task.CompletedTask;
                 });
+                ActionButton("Cancel invitation", () => Change("cancelInvite"));
+            }
+            else if (state.InvitationId != null)
+            {
+                Label("You have a code on another device. Replacing it here will make the old code stop working.");
+                ActionButton("Replace previous code", () => Change("invite"), true);
                 ActionButton("Cancel invitation", () => Change("cancelInvite"));
             }
             else

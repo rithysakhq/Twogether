@@ -15,7 +15,7 @@ public sealed record Pair(string Id, string Partner, string Zone, DateTimeOffset
     [JsonIgnore] public DateOnly StartDay =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Since, TimeZoneInfo.FindSystemTimeZoneById(Zone)).DateTime);
 }
-public sealed record Invitation(string Code, DateTimeOffset Expires)
+public sealed record Invitation(string Code, DateTimeOffset Expires, string? Id = null)
 {
     [JsonIgnore] public bool Valid => Expires > DateTimeOffset.UtcNow;
     public override string ToString() => "Invitation (private)";
@@ -39,7 +39,7 @@ public sealed record Day(string Id, string Prompt, string Question, DateTimeOffs
     };
 }
 
-public sealed record Snapshot(Identity Me, Pair? Pair, Day? Today, Invitation? Invite)
+public sealed record Snapshot(Identity Me, Pair? Pair, Day? Today, Invitation? Invite, string? InvitationId = null)
 {
     public Snapshot Validate(Session session)
     {
@@ -99,6 +99,7 @@ public sealed class ServiceException(string code) : Exception("Twogether could n
         "invalid_code" => "That code didn’t work. Try again or request a new one.",
         "local_email" => "Use an address ending in @example.test.",
         "name_required" => "Enter a first name of up to 48 characters.",
+        "invite_changed" => "Your invitation changed on another device. Check the latest one before trying again.",
         "expired" => "That invitation has expired or been used. Ask for a new one.",
         "self" => "That’s your own code. Enter your partner’s instead.",
         "already_paired" => "One of you is already paired. No connections were changed.",

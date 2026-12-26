@@ -50,6 +50,25 @@ class DraftTest {
         }
     }
 
+    @Test fun rotateInvitationOnAnotherDevice() = runBlocking {
+        val api = TestService()
+        val vault = Memory()
+        val controller = LetterController(api, vault, this)
+        val offer = Invitation("synthetic", "2040-01-01T00:00:00Z", "revision")
+        api.snapshot = Snapshot(api.snapshot.me, invite = offer, invitationId = offer.id)
+        controller.start()
+        controller.verify("")
+        api.snapshot = api.snapshot.copy(invite = null)
+        controller.refresh()
+        assertEquals(offer, controller.state.value.invitation)
+        api.snapshot = api.snapshot.copy(invitationId = "replacement")
+        controller.refresh()
+        assertNull(controller.state.value.invitation)
+        val resumed = LetterController(api, vault, this)
+        resumed.start()
+        assertNull(resumed.state.value.invitation)
+    }
+
     @Test fun rejectInvalidClipsAndKeepDiagnosticTextPrivate() {
         assertFailsWith<ServiceFailure> { VoiceDraft.create(ByteArray(42), 2) }
         assertFailsWith<ServiceFailure> { VoiceDraft.create(clip.bytes(), 46) }

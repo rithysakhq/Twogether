@@ -156,7 +156,7 @@ class App(Gtk.Application, Pages):
             self.offline = True
             if self.book.session and not self.book.state:
                 self.navigate("reconnect")
-        elif error.code in {"day_changed", "pair_changed", "already_sent", "already_paired", "visit_changed"}:
+        elif error.code in {"day_changed", "pair_changed", "already_sent", "already_paired", "visit_changed", "invite_changed"}:
             self.refresh()
         self.notice(str(error))
 
@@ -230,6 +230,9 @@ class App(Gtk.Application, Pages):
         elif not new_id:
             if not quiet or self.active_page not in ("join", "pair", "preview", "account"):
                 self.navigate("pair")
+            elif self.active_page == "pair" and (self.book.invite != previous_invite or
+                    previous.get("invitationId") != value.get("invitationId")):
+                self.render()
         elif new_id != previous_id or self.active_page not in ("today", "memories", "us", "sunday", "visit"):
             self.navigate("today")
         elif self.active_page == "memories":
@@ -270,6 +273,9 @@ class App(Gtk.Application, Pages):
         if self.busy or not self.book.session:
             return
         account = self.book.session
+        if op in ("invite", "cancelInvite"):
+            args["expected"] = self.book.state.get("invitationId", "")
+
         def received(value):
             if op == "cancelInvite":
                 self.book.invite = None

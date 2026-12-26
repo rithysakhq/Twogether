@@ -19,6 +19,7 @@ public struct Pair: Codable, Equatable, Sendable {
 public struct Invitation: Codable, Equatable, Sendable {
     public let code: String
     public let expires: String
+    public let id: String?
 
     public var valid: Bool {
         guard let expiry = ISO8601DateFormatter().date(from: expires) else { return false }
@@ -31,6 +32,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public let pair: Pair?
     public let today: Day?
     public let invite: Invitation?
+    public let invitationId: String?
 
     public func validated(for session: Session) throws -> Self {
         guard me.id == session.user.id, (pair == nil) == (today == nil) else { throw ServiceError.invalid }
@@ -83,6 +85,7 @@ public struct ServiceError: LocalizedError, Sendable, Equatable {
         case "name_required": "Enter a first name of up to 48 characters."
         case "slow_down": "Take a little break. Try again in 15 minutes."
         case "self": "That’s your own code. Enter your partner’s instead."
+        case "invite_changed": "Your invitation changed on another device. Check the latest one before trying again."
         case "expired": "That invitation is no longer available. Ask for a fresh code."
         case "already_paired": "One of you is already paired. No connections were changed."
         case "pair_changed": "Your connection changed. Refresh to see who you’re paired with."
