@@ -4,7 +4,7 @@ import TwogetherKit
 struct NotesMark: View {
     var size: CGFloat = 88
     var body: some View {
-        Image("Notes").resizable().scaledToFit().frame(width: size, height: size)
+        Image("Notes", bundle: Paper.assets).resizable().scaledToFit().frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }
@@ -68,15 +68,47 @@ extension View {
     }
 
     @ViewBuilder func actionStyle() -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(Paper.berry).controlSize(.large)
+        self.modifier(ActionChrome())
+    }
+}
+
+/// Keep inactive windows and reduced-transparency controls legible even
+/// when the system isn't compositing the glass material.
+private struct ActionChrome: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    #if os(macOS)
+    @Environment(\.appearsActive) private var active
+    #else
+    private let active = true
+    #endif
+
+    func body(content: Content) -> some View {
+        if reduceTransparency || contrast == .increased || !active || !enabled {
+            content.buttonStyle(QuietSurface())
+        } else if #available(iOS 26.0, macOS 26.0, *) {
+            content.buttonStyle(.glassProminent).tint(Paper.berry).controlSize(.large)
         } else {
-            self.buttonStyle(.borderedProminent).tint(Paper.berry).controlSize(.large)
+            content.buttonStyle(.borderedProminent).tint(Paper.berry).controlSize(.large)
         }
     }
 }
 
+private struct QuietSurface: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(enabled ? Paper.onBerry : Paper.muted)
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background(enabled ? Paper.berry : Paper.sheet, in: .capsule)
+            .overlay { Capsule().strokeBorder(enabled ? Paper.berry : Paper.seam) }
+            .opacity(configuration.isPressed ? 0.82 : 1)
+    }
+}
+
 struct Primary: View {
+    @Environment(\.isEnabled) private var enabled
     let title: String
     let symbol: String?
     let busy: Bool
@@ -96,7 +128,7 @@ struct Primary: View {
                 Text(title).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 if let symbol, !busy { Image(systemName: symbol).accessibilityHidden(true) }
             }
-            .font(.headline).foregroundStyle(Paper.onBerry)
+            .font(.headline).foregroundStyle(enabled ? Paper.onBerry : Paper.muted)
             .frame(maxWidth: .infinity, minHeight: 32)
         }
         .actionStyle().disabled(busy)

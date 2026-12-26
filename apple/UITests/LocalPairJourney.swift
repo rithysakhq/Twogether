@@ -46,8 +46,10 @@ final class LocalPairJourney: XCTestCase {
     }
 
     private func tab(_ name: String) {
-        let button = app.tabBars.buttons[name].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        // iPad uses a floating adaptive control outside the phone tab bar.
+        let visibleLabel = NSPredicate(format: "label == %@ OR identifier == %@", name, name)
+        let button = app.descendants(matching: .any).matching(visibleLabel).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8), name)
         button.tap()
     }
 
@@ -55,8 +57,9 @@ final class LocalPairJourney: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", fragment)).firstMatch
     }
 
-    private func launch(_ journal: Bool = false) {
-        app.launchArguments = journal ? ["-JournalStyle"] : []
+    private func launch(_ dark: Bool = false, large: Bool = false) {
+        app.launchArguments = ["-appearance", dark ? "Dark" : "Light"]
+        if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
         app.launch()
     }
 
@@ -64,6 +67,7 @@ final class LocalPairJourney: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["TW_LOCAL_JOURNEY"] == "1",
                           "Requires a disposable server and Kotlin companion")
         continueAfterFailure = false
+        defer { XCUIDevice.shared.orientation = .portrait }
         try FileManager.default.createDirectory(at: pipe, withIntermediateDirectories: true)
         try marker("active")
         launch()
@@ -97,8 +101,19 @@ final class LocalPairJourney: XCTestCase {
             if turn == 2 {
                 _ = try await read("sealed-2")
                 XCTAssertFalse(text("rosemary").exists)
+                launch(large: true)
+                XCTAssertTrue(compose.waitForExistence(timeout: 12))
+                try capture("today-large")
                 launch(true)
                 XCTAssertTrue(compose.waitForExistence(timeout: 12))
+                XCUIDevice.shared.orientation = .landscapeLeft
+                try await Task.sleep(for: .milliseconds(750))
+                XCTAssertGreaterThan(app.frame.width, app.frame.height)
+                try capture("landscape")
+                XCUIDevice.shared.orientation = .portrait
+                try await Task.sleep(for: .milliseconds(750))
+                XCTAssertGreaterThan(app.frame.height, app.frame.width)
+                XCTAssertTrue(compose.waitForExistence(timeout: 10))
                 XCTAssertFalse(text("rosemary").exists)
             }
             try capture("today-\(turn)")
@@ -110,7 +125,12 @@ final class LocalPairJourney: XCTestCase {
                 XCTAssertTrue(compose.waitForExistence(timeout: 12))
                 XCTAssertTrue((compose.value as? String)?.contains("warm loaf") == true)
             }
-            tap("Send my note")
+            if turn == 2 && app.buttons["Send"].exists {
+                try capture("typing-dark")
+                tap("Send")
+            } else {
+                tap("Send my note")
+            }
             if turn == 1 {
                 XCTAssertTrue(text("Sent and sealed").waitForExistence(timeout: 10))
                 XCTAssertFalse(text("rosemary").exists)

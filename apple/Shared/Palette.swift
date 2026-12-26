@@ -1,16 +1,19 @@
 import SwiftUI
 
+private final class StationeryAssets {}
+
 enum Paper {
-    static let page = Color("Paper")
-    static let sheet = Color("Sheet")
-    static let ink = Color("Ink")
-    static let muted = Color("Muted")
-    static let berry = Color("Berry")
-    static let onBerry = Color("OnBerry")
-    static let blush = Color("Blush")
-    static let teal = Color("Teal")
-    static let seam = Color("Seam")
-    static let danger = Color("Danger")
+    static let assets = Bundle(for: StationeryAssets.self)
+    static let page = Color("Paper", bundle: assets)
+    static let sheet = Color("Sheet", bundle: assets)
+    static let ink = Color("Ink", bundle: assets)
+    static let muted = Color("Muted", bundle: assets)
+    static let berry = Color("Berry", bundle: assets)
+    static let onBerry = Color("OnBerry", bundle: assets)
+    static let blush = Color("Blush", bundle: assets)
+    static let teal = Color("Teal", bundle: assets)
+    static let seam = Color("Seam", bundle: assets)
+    static let danger = Color("Danger", bundle: assets)
     static let question: Font = .system(.largeTitle, design: .serif, weight: .semibold)
     static let title: Font = .system(.title, design: .serif, weight: .semibold)
     static let subhead: Font = .system(.headline, design: .default)

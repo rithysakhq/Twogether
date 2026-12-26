@@ -22,6 +22,14 @@ public struct Day: Codable, Identifiable, Equatable, Sendable {
     }
 
     public var unlocked: Bool { state == .revealed && mine != nil && theirs != nil }
+    /// The server sends a civil day in the couple's time zone. Formatting
+    /// a reset instant in a device-local SwiftUI environment can change it.
+    public func dateLabel(history: Bool = false, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let date = ISO8601DateFormatter().date(from: id + "T12:00:00Z") else { return id }
+        let format = Date.FormatStyle(locale: locale, timeZone: .gmt).day().month(.wide)
+        return date.formatted(history ? format.year() : format.weekday(.wide))
+    }
+
     public var resetTime: Date? {
         ISO8601DateFormatter().date(from: reset)
     }

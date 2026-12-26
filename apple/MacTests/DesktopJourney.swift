@@ -1,0 +1,129 @@
+import AppKit
+import SwiftUI
+import TwogetherKit
+import XCTest
+
+/// This test needs a disposable server and its private mailbox. It mounts the
+/// real SwiftUI hierarchy offscreen, without launching the user's desktop app.
+@MainActor
+final class DesktopJourney: XCTestCase {
+    struct Mail: Decodable { let token: String }
+
+    private func capture(_ name: String, store: LetterStore, into directory: URL,
+                         scheme: ColorScheme = .light, large: Bool = false) async throws {
+        let content = RootView(store: store, selected: .constant("Today"))
+            .environment(\.scenePhase, .inactive)
+            .environment(\.colorScheme, scheme)
+            .environment(\.dynamicTypeSize, large ? .accessibility1 : .large)
+            .frame(width: 900, height: 760)
+        let view = NSHostingView(rootView: content)
+        let frame = NSRect(x: 0, y: 0, width: 900, height: 760)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        window.contentView = view
+        defer { window.contentView = nil; window.close() }
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+        view.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+        }
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try data.write(to: directory.appending(path: name + ".png"), options: .atomic)
+    }
+
+    func testDesktopLetters() async throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["TW_MAC_JOURNEY"] == "1", "Requires a disposable development service")
+        let base = URL(filePath: try XCTUnwrap(env["TW_MAILBOX"]), directoryHint: .isDirectory)
+        let shots = URL(filePath: try XCTUnwrap(env["TW_EVIDENCE"]), directoryHint: .isDirectory)
+        _ = NSApplication.shared.setActivationPolicy(.prohibited)
+        let vault = PrivateVault(namespace: ".desktop-test." + UUID().uuidString)
+        let service = LetterService()
+        let desktop = LetterStore(api: service, vault: vault)
+        defer {
+            if let id = desktop.session?.user.id {
+                for item in ["day", "draft", "invite"] { try? vault.remove(id + "." + item) }
+            }
+            try? vault.remove("session")
+        }
+        await desktop.start()
+        try await capture("welcome", store: desktop, into: shots)
+        desktop.name = "Rory"
+        desktop.zone = "Australia/Brisbane"
+        desktop.email = "rory@example.test"
+        await desktop.requestCode()
+        let reader = JSONDecoder()
+        func code(_ address: String) async throws -> String {
+            // A test host may supply an in-memory inbox when the test runner
+            // cannot read the private mailbox directory.
+            if let value = env["TW_TEST_INBOX_PORT"], let port = UInt16(value),
+               let nonce = env["TW_TEST_INBOX_NONCE"] {
+                let url = URL(string: "http://127.0.0.1:\(port)/")!
+                var request = URLRequest(url: url, timeoutInterval: 4)
+                request.httpMethod = "POST"
+                request.setValue(nonce, forHTTPHeaderField: "X-Test-Inbox")
+                request.httpBody = Data(address.utf8)
+                let (data, _) = try await URLSession(configuration: .ephemeral).data(for: request)
+                return try reader.decode(Mail.self, from: data).token
+            }
+            return try reader.decode(Mail.self, from: Data(contentsOf: base.appending(path: address))).token
+        }
+        desktop.otp = try await code(desktop.email)
+        await desktop.verify()
+        let user = try XCTUnwrap(desktop.session)
+        XCTAssertTrue(try vault.read(Session.self, "session") == user)
+        try await capture("pair", store: desktop, into: shots)
+        let address = "blair@example.test"
+        try await service.requestCode(address)
+        let token = try await code(address)
+        let peer = try await service.verify(address, code: token)
+        _ = try await service.snapshot(Envelope(.profile, ["name": "Blair", "zone": "Europe/London"]), as: peer)
+        let invited = try await service.snapshot(Envelope(.invite), as: peer)
+        let invite = try XCTUnwrap(invited.invite)
+        let joined = await desktop.perform(.join, ["code": invite.code])
+        XCTAssertTrue(joined)
+        XCTAssertEqual(desktop.snapshot?.pair?.zone, "Europe/London")
+        let key = try XCTUnwrap(desktop.draftKey)
+        try await capture("today-light", store: desktop, into: shots)
+        try await capture("today-dark", store: desktop, into: shots, scheme: .dark)
+        try await capture("today-large", store: desktop, into: shots, large: true)
+        desktop.edit("An extra hour over tea")
+        desktop.saveDraft()
+        let resumed = LetterStore(api: service, vault: vault)
+        await resumed.start()
+        XCTAssertTrue(resumed.draft == desktop.draft)
+        await resumed.submit()
+        XCTAssertEqual(resumed.snapshot?.today?.state, .waiting)
+        XCTAssertTrue(try vault.read(PrivateDraft.self, user.user.id + ".draft") == nil)
+        let locked = try await service.post(Envelope(.state), as: peer)
+        XCTAssertFalse(String(decoding: locked, as: UTF8.self).contains("hour over tea"))
+        try await capture("sealed", store: resumed, into: shots)
+        var args = key.arguments
+        args["text"] = "Saving the window seat"
+        _ = try await service.snapshot(Envelope(.answer, args), as: peer)
+        await resumed.refresh()
+        XCTAssertTrue(resumed.snapshot?.today?.unlocked == true)
+        try await capture("reveal-light", store: resumed, into: shots)
+        try await capture("reveal-dark", store: resumed, into: shots, scheme: .dark)
+        let starred = await resumed.perform(.favourite, ["day": key.day, "enabled": "true"])
+        XCTAssertTrue(starred)
+        resumed.section = .memories
+        await resumed.loadHistory()
+        XCTAssertEqual(resumed.memories.count, 1)
+        XCTAssertEqual(resumed.memories.first?.favourite, true)
+        try await capture("memories", store: resumed, into: shots)
+        resumed.section = .us
+        try await capture("us", store: resumed, into: shots)
+        let separated = await resumed.perform(.unpair, ["confirm": user.user.id])
+        XCTAssertTrue(separated)
+        XCTAssertNil(resumed.snapshot?.pair)
+        XCTAssertTrue(resumed.memories.isEmpty)
+        await resumed.signOut()
+        XCTAssertNil(try vault.read(Session.self, "session"))
+        await service.signOut(peer)
+    }
+}

@@ -87,7 +87,7 @@ targets:
   TwogetherMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Tests]
+    sources: [Tests, MacTests, Shared]
     dependencies:
       - package: TwogetherKit
     settings:

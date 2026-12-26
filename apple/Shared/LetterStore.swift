@@ -18,7 +18,7 @@ final class LetterStore {
     }
 
     private let api: any Letters
-    private let vault = PrivateVault()
+    private let vault: PrivateVault
     private(set) var session: Session?
     private(set) var snapshot: Snapshot?
     private(set) var invitation: Invitation?
@@ -52,8 +52,9 @@ final class LetterStore {
     var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var validLength: Bool { draft.unicodeScalars.count <= 1500 }
 
-    init(api: any Letters = LetterService()) {
+    init(api: any Letters = LetterService(), vault: PrivateVault = PrivateVault()) {
         self.api = api
+        self.vault = vault
     }
 
     func start() async {
@@ -211,6 +212,8 @@ final class LetterStore {
     }
 
     func saveDraft() {
+        saving?.cancel()
+        saving = nil
         guard let draftKey, snapshot?.today?.state == .open else { return }
         do {
             if draft.isEmpty { try vault.remove(key("draft")) }

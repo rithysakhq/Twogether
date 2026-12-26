@@ -5,7 +5,7 @@ struct RootView: View {
     @Bindable var store: LetterStore
     @Environment(\.scenePhase) private var phase
     @AppStorage("appearance") private var appearance = "System"
-    @SceneStorage("currentSection") private var selected = "Today"
+    @Binding var selected: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -60,9 +60,28 @@ struct RootView: View {
     @ViewBuilder private var destinations: some View {
         #if os(macOS)
         NavigationSplitView {
-            List(LetterStore.Section.allCases, selection: $store.section) { section in
-                Label(section.rawValue, systemImage: section.icon).tag(section)
+            List(LetterStore.Section.allCases) { section in
+                let selected = store.section == section
+                Button {
+                    store.section = section
+                } label: {
+                    Label {
+                        Text(section.rawValue)
+                    } icon: {
+                        Image(systemName: section.icon).symbolRenderingMode(.monochrome)
+                            .foregroundStyle(selected ? Paper.berry : Paper.muted)
+                    }
+                        .fontWeight(selected ? .semibold : .regular)
+                        .foregroundStyle(selected ? Paper.berry : Paper.ink)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 4)
+                        .background(selected ? Paper.blush : .clear, in: .rect(cornerRadius: Paper.small))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            .listStyle(.sidebar)
             .navigationTitle("Twogether")
             .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 270)
         } detail: {
@@ -94,4 +113,10 @@ struct RootView: View {
         case .us: Us(store: store)
         }
     }
+}
+
+struct LetterWindow: View {
+    let store: LetterStore
+    @SceneStorage("currentSection") private var selected = "Today"
+    var body: some View { RootView(store: store, selected: $selected) }
 }

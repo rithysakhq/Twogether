@@ -5,7 +5,7 @@ struct TwogetherMac: App {
     @State private var store = LetterStore()
     var body: some Scene {
         Window("Twogether", id: "letters") {
-            RootView(store: store).frame(minWidth: 640, minHeight: 540)
+            LetterWindow(store: store).frame(minWidth: 640, minHeight: 540)
         }
         .defaultSize(width: 900, height: 760)
         .commands {

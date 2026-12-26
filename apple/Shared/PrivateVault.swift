@@ -5,17 +5,27 @@ import TwogetherKit
 /// Only session, sealed draft, pending invitation and a pre-reveal snapshot can persist.
 /// All keys are scoped to this bundle. No iCloud sync or clear-text defaults.
 struct PrivateVault {
-    private let service = (Bundle.main.bundleIdentifier ?? "app.twogether") + ".private.v1"
+    private let service: String
+
+    init(namespace: String = "") {
+        service = (Bundle.main.bundleIdentifier ?? "app.twogether") + ".private.v1" + namespace
+    }
 
     private func item(_ name: String) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: name,
-            kSecAttrSynchronizable as String: false
+            kSecAttrAccount as String: name
         ]
+        #if os(macOS) && DEBUG
+        // The ad hoc Mac target has no provisioned access group. Use the
+        // local login keychain for this target only. Never use UserDefaults.
+        query[kSecUseDataProtectionKeychain as String] = false
+        #else
+        query[kSecAttrSynchronizable as String] = false
         #if os(macOS)
         query[kSecUseDataProtectionKeychain as String] = true
+        #endif
         #endif
         return query
     }
@@ -33,10 +43,10 @@ struct PrivateVault {
 
     func save<T: Encodable>(_ value: T, _ name: String) throws {
         var query = item(name)
-        let changes: [String: Any] = [
-            kSecValueData as String: try JSONEncoder().encode(value),
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        ]
+        var changes: [String: Any] = [kSecValueData as String: try JSONEncoder().encode(value)]
+        #if !os(macOS) || !DEBUG
+        changes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #endif
         var status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
         if status == errSecItemNotFound {
             query.merge(changes) { _, new in new }

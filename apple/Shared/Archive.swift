@@ -4,13 +4,6 @@ import TwogetherKit
 struct Memories: View {
     @Bindable var store: LetterStore
 
-    private static func dateLabel(_ value: String) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        guard let date = ISO8601DateFormatter().date(from: value + "T12:00:00Z") else { return value }
-        return date.formatted(Date.FormatStyle(timeZone: calendar.timeZone).day().month(.wide).year())
-    }
-
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
@@ -30,7 +23,7 @@ struct Memories: View {
                     ForEach(store.memories) { day in
                         VStack(alignment: .leading, spacing: 16) {
                             Divider()
-                            Eyebrow(Self.dateLabel(day.id))
+                            Eyebrow(day.dateLabel(history: true))
                             Text(day.question).font(.system(.title2, design: .serif, weight: .semibold))
                             Revealed(day: day, partner: pair.partner, store: store)
                         }

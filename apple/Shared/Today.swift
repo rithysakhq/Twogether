@@ -7,24 +7,18 @@ struct Today: View {
     @FocusState private var writing: Bool
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var compact: Bool { verticalSizeClass == .compact }
+    #else
+    private let compact = false
     #endif
-
-    private var journal: Bool {
-        #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("-JournalStyle")
-        #else
-        false
-        #endif
-    }
 
     var body: some View {
         PageLayout(spacing: 16, top: 12) {
             if let day = store.snapshot?.today, let pair = store.snapshot?.pair {
-                if !writing {
+                if !writing && !compact {
                     heading(day, pair: pair)
                 }
-                Text(day.question).font(writing ? Paper.title : journal ? Paper.title : Paper.question)
+                Text(day.question).font(writing ? .system(.title3, design: .serif, weight: .semibold) : compact ? Paper.title : Paper.question)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 bodyForDay(day, pair: pair)
@@ -40,10 +34,9 @@ struct Today: View {
             ToolbarItemGroup(placement: .keyboard) {
                 Button("Done") { writing = false }
                 Spacer()
-                if verticalSizeClass == .compact || dynamicTypeSize.isAccessibilitySize {
-                    Button("Send", systemImage: "paperplane") { send() }
-                        .disabled(!store.hasText || !store.validLength || store.busy)
-                }
+                Button("Send", systemImage: "paperplane") { send() }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(!store.hasText || !store.validLength || store.busy)
             }
         }
         #endif
@@ -53,15 +46,11 @@ struct Today: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow(day.unlocked ? "Both notes are open" : "A note for " + pair.partner)
-                if let reset = day.resetTime {
-                    Text(reset.addingTimeInterval(-1), format: Date.FormatStyle(timeZone: TimeZone(identifier: pair.zone) ?? .gmt).weekday(.wide).day().month(.wide))
-                        .font(.subheadline).foregroundStyle(Paper.muted)
-                }
+                Text(day.dateLabel()).font(.subheadline).foregroundStyle(Paper.muted)
             }
             Spacer()
-            if !journal { NotesMark(size: 56) }
+            NotesMark(size: 56)
         }
-        if journal { Divider() }
     }
 
     @ViewBuilder private func bodyForDay(_ day: Day, pair: Pair) -> some View {
@@ -76,7 +65,7 @@ struct Today: View {
             Text("Your notes will open together after \(pair.partner) answers. You can come back later.")
                 .foregroundStyle(Paper.muted)
         case .revealed:
-            Revealed(day: day, partner: pair.partner, store: store, journal: journal)
+            Revealed(day: day, partner: pair.partner, store: store)
                 .transition(.opacity)
         case .skipped:
             Hint("You both took today off. Tomorrow brings a new question.", symbol: "leaf")
@@ -130,21 +119,10 @@ struct Revealed: View {
     let day: Day
     let partner: String
     @Bindable var store: LetterStore
-    var journal = false
     var body: some View {
         if day.unlocked, let mine = day.mine, let theirs = day.theirs {
-            if journal {
-                Divider()
-                Text(partner).font(.headline).foregroundStyle(Paper.teal)
-                Text(verbatim: theirs.text)
-                Divider()
-                Text("You").font(.headline).foregroundStyle(Paper.berry)
-                Text(verbatim: mine.text)
-                Divider()
-            } else {
-                Note(author: partner, bodyText: theirs.text, theirs: true, reaction: theirs.reaction, voice: theirs.voice)
-                Note(author: "You", bodyText: mine.text, reaction: mine.reaction, voice: mine.voice)
-            }
+            Note(author: partner, bodyText: theirs.text, theirs: true, reaction: theirs.reaction, voice: theirs.voice)
+            Note(author: "You", bodyText: mine.text, reaction: mine.reaction, voice: mine.voice)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { actions }
                 VStack(alignment: .leading, spacing: 4) { actions }
