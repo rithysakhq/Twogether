@@ -1,0 +1,97 @@
+import SwiftUI
+import TwogetherKit
+
+struct RootView: View {
+    @Bindable var store: LetterStore
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("appearance") private var appearance = "System"
+    @SceneStorage("currentSection") private var selected = "Today"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Paper.page.ignoresSafeArea()
+            if store.starting { ProgressView("Opening your notes…") }
+            else if store.restoring {
+                PageLayout {
+                    NotesMark()
+                    Text("Let’s reconnect").font(Paper.question)
+                    Primary("Try again") { Task { await store.refresh() } }
+                    QuietButton("Sign out") { Task { await store.signOut() } }
+                }
+            } else if store.step != .signedIn {
+                FirstMinute(store: store)
+            } else if store.snapshot?.pair == nil {
+                Pairing(store: store)
+            } else {
+                destinations
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.step)
+        .safeAreaInset(edge: .top) {
+            if let error = store.message {
+                HStack(spacing: 12) {
+                    Text(error).font(.subheadline).foregroundStyle(Paper.ink)
+                    Spacer()
+                    Button { store.message = nil } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Dismiss message")
+                }.padding(.horizontal, 16).background(Paper.blush)
+            }
+        }
+        .overlay {
+            if phase == .background {
+                ZStack { Paper.page.ignoresSafeArea(); NotesMark() }
+            }
+        }
+        .tint(Paper.berry)
+        .preferredColorScheme(appearance == "Light" ? .light : appearance == "Dark" ? .dark : nil)
+        .task(id: phase) {
+            guard phase == .active else { store.saveDraft(); return }
+            if store.starting {
+                await store.start()
+                if store.snapshot?.pair != nil { store.section = .init(rawValue: selected) ?? .today }
+            } else { await store.refresh() }
+            await store.poll()
+        }
+        .onChange(of: store.section) { _, section in selected = section.rawValue }
+    }
+
+    @ViewBuilder private var destinations: some View {
+        #if os(macOS)
+        NavigationSplitView {
+            List(LetterStore.Section.allCases, selection: $store.section) { section in
+                Label(section.rawValue, systemImage: section.icon).tag(section)
+            }
+            .navigationTitle("Twogether")
+            .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 270)
+        } detail: {
+            pane(store.section)
+                .navigationTitle(store.section.rawValue)
+                .toolbar {
+                    Button { Task { await store.refresh() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                }
+        }
+        #else
+        TabView(selection: $store.section) {
+            ForEach(LetterStore.Section.allCases) { section in
+                Tab(section.rawValue, systemImage: section.icon, value: section) {
+                    NavigationStack {
+                        pane(section)
+                            .navigationTitle(section == .today ? "Twogether" : section == .us ? "Us" : "")
+                            .compactTitle()
+                    }
+                }
+            }
+        }.tabViewStyle(.sidebarAdaptable)
+        #endif
+    }
+
+    @ViewBuilder private func pane(_ section: LetterStore.Section) -> some View {
+        switch section {
+        case .today: Today(store: store)
+        case .memories: Memories(store: store)
+        case .us: Us(store: store)
+        }
+    }
+}

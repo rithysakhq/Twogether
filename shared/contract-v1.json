@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "open",
+        "favourite": false,
+        "skipRequested": false,
+        "partnerSkip": false
+      },
+      "valid": true,
+      "unlocked": false
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "waiting",
+        "favourite": false,
+        "skipRequested": false,
+        "partnerSkip": false,
+        "mine": {
+          "text": "The last slice of sourdough.",
+          "voice": false
+        }
+      },
+      "valid": true,
+      "unlocked": false
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "revealed",
+        "favourite": true,
+        "skipRequested": false,
+        "partnerSkip": false,
+        "mine": {
+          "text": "The last slice of sourdough.",
+          "voice": false
+        },
+        "theirs": {
+          "text": "A walk past the bakery.",
+          "voice": false
+        }
+      },
+      "valid": true,
+      "unlocked": true
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "skipped",
+        "favourite": false,
+        "skipRequested": true,
+        "partnerSkip": true
+      },
+      "valid": true,
+      "unlocked": false
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "waiting",
+        "favourite": false,
+        "skipRequested": false,
+        "partnerSkip": false,
+        "mine": {
+          "text": "The last slice of sourdough.",
+          "voice": false
+        },
+        "theirs": {
+          "text": "A walk past the bakery.",
+          "voice": false
+        }
+      },
+      "valid": false,
+      "unlocked": false
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "revealed",
+        "favourite": false,
+        "skipRequested": false,
+        "partnerSkip": false,
+        "mine": {
+          "text": "The last slice of sourdough.",
+          "voice": false
+        }
+      },
+      "valid": false,
+      "unlocked": false
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "open",
+        "favourite": true,
+        "skipRequested": false,
+        "partnerSkip": false
+      },
+      "valid": false,
+      "unlocked": false
+    },
+    {
+      "day": {
+        "id": "2026-06-01",
+        "prompt": "paper-01",
+        "question": "What small part of your day would you have saved for me?",
+        "reset": "2026-06-01T14:00:00Z",
+        "state": "open",
+        "favourite": false,
+        "skipRequested": false,
+        "partnerSkip": false,
+        "theirs": {
+          "text": "A walk past the bakery.",
+          "voice": false
+        }
+      },
+      "valid": false,
+      "unlocked": false
+    }
+  ]
+}

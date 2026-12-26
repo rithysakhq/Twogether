@@ -1,0 +1,11 @@
+<resources>
+    <color name="paper">#191419</color>
+    <color name="berry">#FF9BB3</color>
+    <style name="Theme.Twogether" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:colorAccent">@color/berry</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

@@ -1,0 +1,58 @@
+package app.twogether.android
+
+import android.app.Application
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
+import app.twogether.core.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+class LetterViewModel(application: Application) : AndroidViewModel(application) {
+    private val appearance = application.getSharedPreferences("display", 0)
+    val theme = MutableStateFlow(appearance.getString("theme", null) ?: "System")
+    val letters = LetterController(LocalService(Demo.enabled), SecureVault(application), viewModelScope)
+    init { viewModelScope.launch { letters.start() } }
+
+    fun chooseTheme(value: String) {
+        theme.value = value
+        appearance.edit().putString("theme", value).apply()
+    }
+
+    fun run(block: suspend LetterController.() -> Unit) {
+        viewModelScope.launch { letters.block() }
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    private val model by viewModels<LetterViewModel>()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // Secure the task switcher as well as the active surface.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { model.letters.poll() }
+        }
+        setContent {
+            val theme by model.theme.collectAsStateWithLifecycle()
+            val state by model.letters.state.collectAsStateWithLifecycle()
+            LetterTheme(theme) { LetterApp(model, state) }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        model.run { persist() }
+    }
+}

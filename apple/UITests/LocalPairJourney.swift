@@ -1,0 +1,144 @@
+import XCTest
+
+/// Runs only on an explicitly prepared, disposable simulator. A companion
+/// process copies synthetic inbox mail and synchronization markers into the
+/// test runner's private temporary folder. Nothing is injected into the app.
+@MainActor
+final class LocalPairJourney: XCTestCase {
+    private let app = XCUIApplication()
+    private let pipe = FileManager.default.temporaryDirectory.appending(path: "twogether-test")
+
+    private func marker(_ name: String, _ value: String = "ready") throws {
+        try Data(value.utf8).write(to: pipe.appending(path: name), options: .atomic)
+    }
+
+    private func read(_ name: String) async throws -> String {
+        let path = pipe.appending(path: name)
+        for _ in 0..<320 {
+            if let data = try? Data(contentsOf: path), !data.isEmpty {
+                try? FileManager.default.removeItem(at: path)
+                return String(decoding: data, as: UTF8.self)
+            }
+            try await Task.sleep(for: .milliseconds(125))
+        }
+        throw NSError(domain: "Local test companion did not respond", code: 1)
+    }
+
+    private func capture(_ name: String) throws {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try shot.pngRepresentation.write(to: pipe.appending(path: name + ".png"), options: .atomic)
+    }
+
+    private func tap(_ name: String) {
+        let button = app.buttons[name].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 12), name)
+        button.tap()
+    }
+
+    private func fill(_ target: XCUIElement, with value: String) {
+        XCTAssertTrue(target.waitForExistence(timeout: 12))
+        target.tap()
+        target.typeText(value)
+    }
+
+    private func tab(_ name: String) {
+        let button = app.tabBars.buttons[name].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        button.tap()
+    }
+
+    private func text(_ fragment: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", fragment)).firstMatch
+    }
+
+    private func launch(_ journal: Bool = false) {
+        app.launchArguments = journal ? ["-JournalStyle"] : []
+        app.launch()
+    }
+
+    func testTwoWayLetters() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TW_LOCAL_JOURNEY"] == "1",
+                          "Requires a disposable server and Kotlin companion")
+        continueAfterFailure = false
+        try FileManager.default.createDirectory(at: pipe, withIntermediateDirectories: true)
+        try marker("active")
+        launch()
+        XCTAssertTrue(app.buttons["Show me how"].waitForExistence(timeout: 15))
+        try capture("welcome")
+        tap("Show me how")
+        try capture("example-locked")
+        tap("Open both notes")
+        try capture("example-revealed")
+        tap("Get started")
+        fill(app.textFields["First name"], with: "Fern")
+        fill(app.textFields["Email"], with: "fern@example.test")
+        tap("Send code")
+        let secure = app.secureTextFields["Email code"]
+        XCTAssertTrue(secure.waitForExistence(timeout: 10))
+        let oneTime = try await read("verification")
+        fill(secure, with: oneTime)
+        tap("Continue")
+        let compose = app.descendants(matching: .any)["composer"].firstMatch
+        for turn in 1...2 {
+            XCTAssertTrue(app.buttons["Create an invitation"].waitForExistence(timeout: 15))
+            try capture("pair-\(turn)")
+            tap("Create an invitation")
+            let invitation = app.staticTexts["invitation"]
+            XCTAssertTrue(invitation.waitForExistence(timeout: 12))
+            let code = invitation.label.filter { !$0.isWhitespace }
+            XCTAssertEqual(code.count, 10)
+            try marker("invite-\(turn)", code)
+            _ = try await read("joined-\(turn)")
+            XCTAssertTrue(compose.waitForExistence(timeout: 12))
+            if turn == 2 {
+                _ = try await read("sealed-2")
+                XCTAssertFalse(text("rosemary").exists)
+                launch(true)
+                XCTAssertTrue(compose.waitForExistence(timeout: 12))
+                XCTAssertFalse(text("rosemary").exists)
+            }
+            try capture("today-\(turn)")
+            fill(compose, with: "A warm loaf on the walk home")
+            if turn == 1 {
+                try capture("typing")
+                app.terminate()
+                launch()
+                XCTAssertTrue(compose.waitForExistence(timeout: 12))
+                XCTAssertTrue((compose.value as? String)?.contains("warm loaf") == true)
+            }
+            tap("Send my note")
+            if turn == 1 {
+                XCTAssertTrue(text("Sent and sealed").waitForExistence(timeout: 10))
+                XCTAssertFalse(text("rosemary").exists)
+                try capture("waiting")
+                try marker("sealed-1")
+                _ = try await read("replied-1")
+            }
+            XCTAssertTrue(text("rosemary").waitForExistence(timeout: 12))
+            XCTAssertTrue(text("warm loaf").exists)
+            // Synchronize on the committed response, never on the tap.
+            if turn == 2 { try marker("replied-2") }
+            try capture("reveal-\(turn)")
+            tap("Favourite")
+            XCTAssertTrue(app.buttons["Favourited"].waitForExistence(timeout: 8))
+            tab("Memories")
+            XCTAssertTrue(text("rosemary").waitForExistence(timeout: 12))
+            try capture("memories-\(turn)")
+            tab("Us")
+            try capture("us-\(turn)")
+            _ = try await read("checked-\(turn)")
+            tap("unpair-start")
+            tap("Unpair both accounts")
+            XCTAssertTrue(app.buttons["Create an invitation"].waitForExistence(timeout: 12))
+            try marker("ended-\(turn)")
+            _ = try await read("denied-\(turn)")
+        }
+        tap("Sign out")
+        XCTAssertTrue(app.buttons["Show me how"].waitForExistence(timeout: 12))
+        try marker("finished")
+    }
+}

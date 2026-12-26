@@ -1,0 +1,335 @@
+import Foundation
+import Observation
+import TwogetherKit
+
+@Observable @MainActor
+final class LetterStore {
+    enum Step { case welcome, sealed, example, email, code, profile, signedIn }
+    enum Section: String, CaseIterable, Identifiable {
+        case today = "Today", memories = "Memories", us = "Us"
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .today: "envelope"
+            case .memories: "book.closed"
+            case .us: "person.2"
+            }
+        }
+    }
+
+    private let api: any Letters
+    private let vault = PrivateVault()
+    private(set) var session: Session?
+    private(set) var snapshot: Snapshot?
+    private(set) var invitation: Invitation?
+    private(set) var memories: [Day] = []
+    private(set) var next: String?
+    private(set) var loadingPage = false
+    private(set) var busy = false
+    private(set) var starting = true
+    private(set) var offline = false
+    private(set) var pending = false
+    private(set) var hasRequestedCode = false
+    private var booted = false
+    private var polling = false
+    private var revision = 0
+    private var searchID = 0
+    private var saving: Task<Void, Never>?
+
+    var step: Step = .welcome
+    var section: Section = .today
+    var message: String?
+    var name = ""
+    var email = ""
+    var otp = ""
+    var zone = TimeZone.current.identifier
+    var code = ""
+    var search = ""
+    var favouritesOnly = false
+    var draft = ""
+    var draftKey: DraftKey? { DraftKey(snapshot) }
+    var restoring: Bool { session != nil && snapshot == nil }
+    var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var validLength: Bool { draft.unicodeScalars.count <= 1500 }
+
+    init(api: any Letters = LetterService()) {
+        self.api = api
+    }
+
+    func start() async {
+        guard !booted else { return }
+        booted = true
+        defer { starting = false }
+        do {
+            guard let saved = try vault.read(Session.self, "session") else { return }
+            session = saved
+            if let cached = try vault.read(Snapshot.self, key("day")), cached.me.id == saved.user.id,
+               cached.today?.state == .open {
+                snapshot = cached
+                name = cached.me.name
+                zone = cached.me.zone
+                step = .signedIn
+                try restoreDraft()
+            }
+            invitation = try vault.read(Invitation.self, key("invite"))
+            await refresh()
+        } catch { report(error) }
+    }
+
+    private func key(_ item: String) -> String { (session?.user.id ?? "") + "." + item }
+
+    func go(_ next: Step) {
+        if !busy { message = nil; step = next }
+    }
+
+    func requestCode() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            email = email.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            try await api.requestCode(email)
+            hasRequestedCode = true
+            otp = ""
+            step = .code
+            message = nil
+            offline = false
+        } catch { report(error) }
+    }
+
+    func verify() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let current = try await api.verify(email, code: otp)
+            try vault.save(current, "session")
+            session = current
+            email = ""
+            otp = ""
+            hasRequestedCode = false
+            let initial = try await api.snapshot(Envelope(.state), as: current)
+            try apply(initial)
+            if initial.me.name.isEmpty && !name.isEmpty {
+                try apply(try await api.snapshot(Envelope(.profile, ["name": name, "zone": zone]), as: current))
+            }
+        } catch { report(error) }
+    }
+
+    func refresh() async {
+        guard !busy, !polling, let session else { return }
+        polling = true
+        defer { polling = false }
+        let stamp = revision
+        do {
+            let value = try await api.snapshot(Envelope(.state), as: session)
+            guard revision == stamp, session == self.session else { return }
+            if offline { message = nil }
+            try apply(value)
+        } catch {
+            if revision == stamp && !Task.isCancelled { report(error) }
+        }
+    }
+
+    func poll() async {
+        await start()
+        var ticks = 0
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard session != nil else { continue }
+            ticks += 1
+            let waiting = snapshot?.pair == nil || snapshot?.today?.state == .waiting
+            let interval = offline ? 7 : waiting ? 1 : 12
+            if ticks >= interval {
+                ticks = 0
+                await refresh()
+            }
+        }
+    }
+
+    private func apply(_ value: Snapshot) throws {
+        guard value.me.id == session?.user.id else { throw ServiceError.invalid }
+        let was = draftKey
+        let changedPair = snapshot?.pair?.id != value.pair?.id
+        let changed = value != snapshot
+        if changedPair {
+            section = .today
+            resetHistory()
+            code = ""
+        }
+        if snapshot?.me != value.me && !value.me.name.isEmpty {
+            name = value.me.name
+            zone = value.me.zone
+        }
+        offline = false
+        snapshot = value
+        step = value.me.name.isEmpty ? .profile : .signedIn
+        if value.pair != nil {
+            if invitation != nil { try vault.remove(key("invite")) }
+            invitation = nil
+        } else if let invite = value.invite {
+            try vault.save(invite, key("invite"))
+            invitation = invite
+        } else if invitation?.valid == false {
+            invitation = nil
+            try vault.remove(key("invite"))
+        }
+        if was != draftKey || (changed && value.today?.state != .open) {
+            saving?.cancel()
+            if pending && was != draftKey && was != nil {
+                message = ServiceError("day_changed").localizedDescription
+            }
+            try restoreDraft()
+        }
+        if changed {
+            if value.today?.state == .open {
+                try vault.save(value, key("day"))
+            } else { try vault.remove(key("day")) }
+        }
+    }
+
+    private func restoreDraft() throws {
+        guard snapshot?.today?.state == .open, let draftKey,
+              let local = try vault.read(PrivateDraft.self, key("draft")), local.key == draftKey else {
+            draft = ""
+            pending = false
+            try vault.remove(key("draft"))
+            return
+        }
+        draft = local.text
+        pending = local.pending
+    }
+
+    func edit(_ text: String) {
+        draft = text
+        pending = false
+        saving?.cancel()
+        saving = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            self?.saveDraft()
+        }
+    }
+
+    func saveDraft() {
+        guard let draftKey, snapshot?.today?.state == .open else { return }
+        do {
+            if draft.isEmpty { try vault.remove(key("draft")) }
+            else { try vault.save(PrivateDraft(key: draftKey, text: draft, pending: pending), key("draft")) }
+        } catch { report(error) }
+    }
+
+    func submit(audio: Data? = nil) async {
+        guard !busy, let draftKey, validLength, hasText || audio != nil else { return }
+        var args = draftKey.arguments
+        args["text"] = draft
+        if let audio { args["audio"] = audio.base64EncodedString() }
+        pending = true
+        saveDraft()
+        await perform(.answer, args)
+    }
+
+    @discardableResult
+    func perform(_ op: TwogetherKit.Operation, _ arguments: [String: String] = [:]) async -> Bool {
+        guard !busy, let session else { return false }
+        revision += 1
+        busy = true
+        defer { busy = false }
+        var args = arguments
+        if let pair = snapshot?.pair { args["pair"] = pair.id }
+        message = nil
+        do {
+            let state = try await api.snapshot(Envelope(op, args), as: session)
+            if op == .cancelInvite {
+                invitation = nil
+                try vault.remove(key("invite"))
+            }
+            try apply(state)
+            if op == .favourite || op == .react { await loadHistory() }
+            return true
+        } catch {
+            report(error)
+            if let code = (error as? ServiceError)?.code,
+               ["day_changed","pair_changed","already_sent","skipped","already_paired"].contains(code) {
+                do { try apply(try await api.snapshot(Envelope(.state), as: session)) }
+                catch { report(error) }
+            }
+            return false
+        }
+    }
+
+    private func resetHistory() {
+        searchID += 1
+        search = ""
+        favouritesOnly = false
+        loadingPage = false
+        memories = []
+        next = nil
+    }
+
+    func loadHistory(more: Bool = false) async {
+        guard let session, let pair = snapshot?.pair else { return }
+        searchID += 1
+        let stamp = searchID
+        loadingPage = true
+        defer { if searchID == stamp { loadingPage = false } }
+        do {
+            var args = ["pair": pair.id, "query": search, "favourites": String(favouritesOnly)]
+            if more { args["before"] = next }
+            let page = try await api.page(args, as: session)
+            guard searchID == stamp, snapshot?.pair?.id == page.pairId else { return }
+            memories = (more ? memories : []) + page.memories
+            next = page.next
+        } catch { if searchID == stamp && !Task.isCancelled { report(error) } }
+    }
+
+    func deleteAccount() async {
+        guard !busy, let session else { return }
+        busy = true
+        revision += 1
+        defer { busy = false }
+        var args = ["confirm": session.user.id]
+        args["pair"] = snapshot?.pair?.id
+        do {
+            let data = try await api.post(Envelope(.delete, args), as: session)
+            struct Receipt: Decodable { let deleted: Bool }
+            guard try JSONDecoder().decode(Receipt.self, from: data).deleted else { throw ServiceError.invalid }
+            clear()
+        } catch { report(error) }
+    }
+
+    func signOut() async {
+        guard let session, !busy else { return }
+        clear()
+        await api.signOut(session)
+    }
+
+    private func clear() {
+        revision += 1
+        saving?.cancel()
+        message = nil
+        for item in ["session", key("day"), key("draft"), key("invite")] {
+            do { try vault.remove(item) } catch { message = ServiceError("secure_storage").localizedDescription }
+        }
+        session = nil
+        snapshot = nil
+        invitation = nil
+        step = .welcome
+        email = ""
+        otp = ""
+        name = ""
+        code = ""
+        draft = ""
+        pending = false
+        offline = false
+        section = .today
+        hasRequestedCode = false
+        resetHistory()
+    }
+
+    func report(_ error: Error) {
+        let failure = error as? ServiceError ?? .invalid
+        if failure.code == "signed_out" { clear() }
+        if failure == .offline { offline = true }
+        message = failure.localizedDescription
+    }
+}

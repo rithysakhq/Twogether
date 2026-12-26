@@ -1,0 +1,281 @@
+package app.twogether.core
+
+import java.time.ZoneId
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+enum class Step { Welcome, Sealed, Example, Email, Code, Name, Pair, Home }
+enum class Destination { Today, Memories, Us }
+
+interface Vault {
+    suspend fun read(): String?
+    suspend fun write(value: String?)
+}
+
+@Serializable private data class LocalState(
+    val session: Session,
+    val open: Snapshot?,
+    val invite: Invitation?,
+    val draft: PrivateDraft?,
+)
+
+data class LetterState(
+    val starting: Boolean = true,
+    val busy: Boolean = false,
+    val offline: Boolean = false,
+    val step: Step = Step.Welcome,
+    val snapshot: Snapshot? = null,
+    val invitation: Invitation? = null,
+    val name: String = "",
+    val email: String = "",
+    val codeRequested: Boolean = false,
+    val draft: String = "",
+    val pending: Boolean = false,
+    val message: String? = null,
+    val history: List<Day> = emptyList(),
+    val next: String? = null,
+    val loadingHistory: Boolean = false,
+    val search: String = "",
+    val favouritesOnly: Boolean = false,
+) {
+    val length: Int get() = draft.codePointCount(0, draft.length)
+    override fun toString() = "LetterState(redacted)"
+}
+
+/** Calls from the lifecycle-aware owner run on the main dispatcher.
+ * Never save credentials, names or drafts into Android's SavedStateHandle. */
+class LetterController(private val api: Letters, private val vault: Vault, private val scope: CoroutineScope) {
+    private val mutable = MutableStateFlow(LetterState())
+    val state = mutable.asStateFlow()
+    private val view get() = mutable.value
+    private var session: Session? = null
+    private var revision = 0L
+    private var searchVersion = 0L
+    private var draftJob: Job? = null
+    private val vaultLock = Mutex()
+    private var refreshing = false
+    private var started = false
+
+    private inline fun set(transform: (LetterState) -> LetterState) { mutable.update(transform) }
+
+    private fun currentStorage(): String? {
+        val current = session ?: return null
+        val open = view.snapshot?.takeIf { it.today?.state == Phase.Open && it.me.id == current.user.id }
+        val draft = open?.key?.let { PrivateDraft(it, view.draft, view.pending) }
+        return Wire.format.encodeToString(LocalState(current, open, view.invitation, draft))
+    }
+
+    suspend fun persist() {
+        try { vaultLock.withLock { vault.write(currentStorage()) } }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { set { it.copy(message = ServiceFailure("secure_storage").guidance) } }
+    }
+
+    suspend fun start() {
+        if (started) return
+        started = true
+        try {
+            val local = vault.read()?.let { Wire.format.decodeFromString<LocalState>(it) }
+            if (local != null) {
+                session = local.session
+                val open = local.open?.validated(local.session)?.takeIf { it.today?.state == Phase.Open }
+                val draft = local.draft?.takeIf { it.key == open?.key }
+                set { it.copy(step = if (open == null) Step.Email else Step.Home,
+                    snapshot = open, name = open?.me?.name.orEmpty(), invitation = local.invite?.takeIf { i -> i.valid() },
+                    draft = draft?.text.orEmpty(), pending = draft?.pending ?: false) }
+                refresh()
+            }
+        } catch (error: CancellationException) { throw error }
+        catch (_: Exception) { fail(ServiceFailure("secure_storage")) }
+        finally { set { it.copy(starting = false) } }
+    }
+
+    fun move(step: Step) {
+        if (!view.busy) set { it.copy(step = step, message = null) }
+    }
+
+    fun dismiss() = set { it.copy(message = null) }
+
+    fun notice(message: String) = set { it.copy(message = message) }
+
+    fun edit(text: String) {
+        if (view.busy || view.snapshot?.today?.state != Phase.Open) return
+        set { it.copy(draft = text, pending = false) }
+        draftJob?.cancel()
+        draftJob = scope.launch { delay(200); persist() }
+    }
+
+    private suspend fun fail(error: Throwable) {
+        val failure = error as? ServiceFailure ?: ServiceFailure("invalid")
+        if (failure.code == "signed_out") clear()
+        set { it.copy(offline = it.offline || failure.code == "offline", message = failure.guidance) }
+    }
+
+    private suspend fun action(block: suspend () -> Unit) {
+        if (view.busy) return
+        revision++
+        set { it.copy(busy = true, message = null) }
+        try { block() }
+        catch (error: CancellationException) { throw error }
+        catch (error: Exception) {
+            fail(error)
+            if (error is ServiceFailure && error.code in setOf(
+                    "day_changed", "pair_changed", "already_sent", "already_paired", "skipped")) {
+                try { session?.let { apply(api.snapshot(it)) } }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (retry: Exception) { fail(retry) }
+            }
+        } finally { set { it.copy(busy = false) } }
+    }
+
+    private suspend fun apply(value: Snapshot) {
+        if (value.me.id != session?.user?.id) throw ServiceFailure("signed_out")
+        val pairChanged = value.pair?.id != view.snapshot?.pair?.id
+        val keep = value.today?.state == Phase.Open && value.key == view.snapshot?.key
+        val offer = if (value.pair != null) null else value.invite ?: view.invitation?.takeIf { it.valid() }
+        val changed = value != view.snapshot || offer != view.invitation
+        if (!keep) draftJob?.cancel()
+        if (pairChanged) searchVersion++
+        val step = when {
+            value.me.name.isEmpty() -> Step.Name
+            value.pair == null -> Step.Pair
+            else -> Step.Home
+        }
+        set {
+            it.copy(step = step, snapshot = value, invitation = offer, name = value.me.name,
+                email = "", codeRequested = false, offline = false,
+                draft = if (keep) it.draft else "", pending = keep && it.pending,
+                history = if (pairChanged) emptyList() else it.history,
+                next = if (pairChanged) null else it.next,
+                search = if (pairChanged) "" else it.search, favouritesOnly = !pairChanged && it.favouritesOnly,
+                loadingHistory = !pairChanged && it.loadingHistory,
+                message = if (it.offline) null else it.message)
+        }
+        if (changed) persist()
+    }
+
+    suspend fun requestCode(name: String, email: String) = action {
+        val address = email.trim().lowercase()
+        api.requestCode(address)
+        set { it.copy(step = Step.Code, name = name.trim(), email = address, codeRequested = true, offline = false) }
+    }
+
+    suspend fun verify(code: String) = action {
+        val firstName = view.name
+        val current = api.verify(view.email, code.trim())
+        session = current
+        persist()
+        val initial = api.snapshot(current)
+        apply(initial)
+        if (initial.me.name.isEmpty() && firstName.isNotEmpty()) {
+            apply(api.snapshot(current, Operation.Profile,
+                mapOf("name" to firstName, "zone" to ZoneId.systemDefault().id)))
+        }
+    }
+
+    suspend fun refresh() {
+        val current = session ?: return
+        if (view.busy || refreshing) return
+        refreshing = true
+        val ticket = revision
+        try {
+            val snapshot = api.snapshot(current)
+            if (ticket == revision && current == session) apply(snapshot)
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) { if (ticket == revision) fail(error) }
+        finally { refreshing = false }
+    }
+
+    suspend fun poll() {
+        refresh()
+        var ticks = 0
+        while (currentCoroutineContext().isActive) {
+            delay(1000L)
+            if (session == null) continue
+            val interval = when {
+                view.offline -> 7
+                view.step == Step.Pair || view.snapshot?.today?.state == Phase.Waiting -> 1
+                else -> 12
+            }
+            if (++ticks >= interval) {
+                ticks = 0
+                refresh()
+            }
+        }
+    }
+
+    suspend fun perform(op: Operation, arguments: Map<String, String> = emptyMap()) = action {
+        val current = session ?: return@action
+        val args = arguments.toMutableMap()
+        view.snapshot?.pair?.let { args["pair"] = it.id }
+        if (op == Operation.CancelInvite) {
+            val result = api.snapshot(current, op, args)
+            set { it.copy(invitation = null) }
+            apply(result)
+            persist()
+        } else if (op == Operation.Delete) {
+            if (api.post(current, op, args)["deleted"]?.jsonPrimitive?.booleanOrNull != true)
+                throw ServiceFailure("invalid")
+            clear()
+        } else {
+            apply(api.snapshot(current, op, args))
+            if (op == Operation.Favourite || op == Operation.React) loadHistory()
+        }
+    }
+
+    suspend fun answer(audio: String? = null) {
+        val key = view.snapshot?.key ?: return
+        if (view.busy || view.length > 1500 || (view.draft.isBlank() && audio == null)) return
+        val args = key.arguments.toMutableMap().apply {
+            put("text", view.draft)
+            if (audio != null) put("audio", audio)
+        }
+        set { it.copy(pending = true) }
+        perform(Operation.Answer, args)
+        persist()
+    }
+
+    suspend fun skip() {
+        val snapshot = view.snapshot ?: return
+        val key = snapshot.key ?: return
+        perform(Operation.Skip, key.arguments + ("enabled" to (snapshot.today?.skipRequested != true).toString()))
+    }
+
+    suspend fun loadHistory(query: String = view.search, favourites: Boolean = view.favouritesOnly, more: Boolean = false) {
+        val current = session ?: return
+        val pair = view.snapshot?.pair ?: return
+        val ticket = ++searchVersion
+        set { it.copy(search = query, favouritesOnly = favourites, loadingHistory = true) }
+        try {
+            val args = mutableMapOf("pair" to pair.id, "query" to query, "favourites" to favourites.toString())
+            if (more) view.next?.let { args["before"] = it }
+            val page = api.page(current, args)
+            if (ticket == searchVersion && page.pairId == view.snapshot?.pair?.id)
+                set { it.copy(history = (if (more) it.history else emptyList()) + page.memories, next = page.next) }
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) { if (ticket == searchVersion) fail(error) }
+        finally { if (ticket == searchVersion) set { it.copy(loadingHistory = false) } }
+    }
+
+    private suspend fun clear() {
+        revision++
+        searchVersion++
+        draftJob?.cancel()
+        session = null
+        set { LetterState(starting = false) }
+        persist()
+    }
+
+    suspend fun signOut() {
+        if (view.busy) return
+        val current = session
+        clear()
+        if (current != null) api.signOut(current)
+    }
+}
