@@ -25,6 +25,7 @@ The local gateway stands in for GoTrue and PostgREST. It implements the OTP, ema
 | answer | pair, day, prompt, text or base64 audio | state, exact repeat allowed |
 | skip | pair, day, prompt, enabled | state, both votes required before either sends |
 | history | pair, optional query, favourites, before | up to 20 mutual days and optional next cursor |
+| history with sunday | pair, sunday set to this, previous or a past ISO date | week ending Sunday, only the caller’s words from their own favourite mutual days |
 | favourite, react | pair, day, enabled or reaction | state, favourites private, reaction on the other note |
 | audio | pair, day, speaker (mine or theirs) | base64 clip after reveal, no public link |
 | export | confirm with own user ID | name, zone and own current-pair text, dates and voice indicators |
@@ -40,3 +41,9 @@ The SQL files under `supabase/migrations` target a new isolated schema. The firs
 Run `npm run measure`. It creates a fresh pair and 3,650 completed days with two synthetic notes per day. It measures the RPC under an authenticated role, upgrades the same database, and repeats the checks. Eight warm-ups and 60 samples per operation report median and 95th percentile elapsed milliseconds. The streak microbenchmark calls the helper directly as the fixture owner. Times cover the local PostgreSQL round trip. They exclude HTTP, device rendering and startup. CPU load, cache warmth and run order affect these results.
 
 The third migration backfills contiguous completion runs, records each new run with its second reply, then reads only today or yesterday. The shared history query bounds the requested page before projecting both authors. Backdated imports require a fresh run calculation using the migration's grouping query before the service becomes available. Normal clients cannot supply historical answers. The upgrade test checks missed days, a mutual skip, sealed content, cursor pagination, filters and exact history equivalence.
+
+## Weekly letters and private audio
+
+Migration four adds a weekly projection to the same history operation. It runs after the usual authenticated relationship check and lock. A week begins Monday in the couple's time zone. Clients may draft the current week before Sunday or look back at an earlier one. Only days that both people answered and the current reader personally marked as a favourite are eligible. The ordered result has at most seven rows. It carries only the question, date, the author's text and a voice indicator. Weekly edits and sharing consent never go to this server.
+
+The standalone [Storage rehearsal](../docs/transition.md#optional-storage-policy-rehearsal) is excluded from default migrations. The suite exercises the proposed policy with disposable Storage metadata fixtures. The app itself serves a bounded clip from the private database through the same authenticated reveal check on each playback.
