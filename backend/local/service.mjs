@@ -7,7 +7,7 @@ const seconds = 1000
 const hash = s => createHash("sha256").update(s).digest("hex")
 const clean = text => typeof text === "string" ? text.trim().toLowerCase() : ""
 
-export async function start({ port = 47832, db = null } = {}) {
+export async function start({ port = 47832, db = null, online = () => true } = {}) {
   const cluster = db ?? await openCluster()
   const codes = new Map()
   const sessions = new Map()
@@ -20,6 +20,9 @@ export async function start({ port = 47832, db = null } = {}) {
     return true
   }
   const server = createServer(async (req, res) => {
+    // Integration tests may disconnect this in-process server. No network
+    // endpoint can change connectivity or select another database.
+    if (!online()) { req.socket.destroy(); return }
     const reply = (status, object) => {
       res.writeHead(status, {
         "Content-Type": "application/json; charset=utf-8",

@@ -129,11 +129,13 @@ fun PaperSurface(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Note(author: String, text: String, partner: Boolean = false, reaction: String? = null) {
+fun Note(author: String, text: String, partner: Boolean = false, reaction: String? = null,
+         playback: @Composable () -> Unit = {}) {
     PaperSurface {
         Text(author, style = MaterialTheme.typography.titleMedium,
             color = if (partner) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
         if (text.isNotEmpty()) Text(text)
+        playback()
         reaction?.let { Detail(when (it) { "heart" -> "Loved"; "smile" -> "Made me smile"; else -> "Let’s talk" }) }
     }
 }

@@ -47,6 +47,9 @@ final class LetterStore {
     var search = ""
     var favouritesOnly = false
     var draft = ""
+    private(set) var recording: VoiceDraft?
+    let sound = NoteSound()
+    var readyToSend: Bool { validLength && (hasText || recording != nil) && !sound.isRecording && !busy }
     var draftKey: DraftKey? { DraftKey(snapshot) }
     var restoring: Bool { session != nil && snapshot == nil }
     var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -176,6 +179,7 @@ final class LetterStore {
             try vault.remove(key("invite"))
         }
         if was != draftKey || (changed && value.today?.state != .open) {
+            sound.stop()
             saving?.cancel()
             if pending && was != draftKey && was != nil {
                 message = ServiceError("day_changed").localizedDescription
@@ -191,13 +195,15 @@ final class LetterStore {
 
     private func restoreDraft() throws {
         guard snapshot?.today?.state == .open, let draftKey,
-              let local = try vault.read(PrivateDraft.self, key("draft")), local.key == draftKey else {
+              let local = try vault.readDraft(for: key("draft")), local.key == draftKey else {
             draft = ""
+            recording = nil
             pending = false
-            try vault.remove(key("draft"))
+            try vault.removeDraft(for: key("draft"))
             return
         }
         draft = local.text
+        recording = local.voice
         pending = local.pending
     }
 
@@ -216,16 +222,44 @@ final class LetterStore {
         saving = nil
         guard let draftKey, snapshot?.today?.state == .open else { return }
         do {
-            if draft.isEmpty { try vault.remove(key("draft")) }
-            else { try vault.save(PrivateDraft(key: draftKey, text: draft, pending: pending), key("draft")) }
+            if draft.isEmpty && recording == nil { try vault.removeDraft(for: key("draft")) }
+            else {
+                let local = PrivateDraft(key: draftKey, text: draft, pending: pending, voice: recording)
+                try vault.saveDraft(local, for: key("draft"))
+            }
         } catch { report(error) }
     }
 
-    func submit(audio: Data? = nil) async {
-        guard !busy, let draftKey, validLength, hasText || audio != nil else { return }
+    func attach(_ voice: VoiceDraft?, for key: DraftKey) {
+        guard !busy, key == draftKey, snapshot?.today?.state == .open else { return }
+        sound.stop()
+        recording = voice
+        pending = false
+        saveDraft()
+    }
+
+    func listen(_ day: Day, mine: Bool) async -> Data? {
+        guard let session, let pair = snapshot?.pair?.id,
+              snapshot?.today?.id == day.id || memories.contains(where: { $0.id == day.id }) else { return nil }
+        do {
+            let data = try await api.audio(pair: pair, day: day, mine: mine, as: session)
+            guard session == self.session, snapshot?.pair?.id == pair else { return nil }
+            return data
+        } catch {
+            if session == self.session && pair == snapshot?.pair?.id && !Task.isCancelled {
+                report(error)
+                if (error as? ServiceError)?.code == "pair_changed" { await refresh() }
+            }
+            return nil
+        }
+    }
+
+    func submit() async {
+        guard readyToSend, let draftKey, snapshot?.today?.state == .open else { return }
+        sound.stop()
         var args = draftKey.arguments
         args["text"] = draft
-        if let audio { args["audio"] = audio.base64EncodedString() }
+        if let recording { args["audio"] = recording.bytes.base64EncodedString() }
         pending = true
         saveDraft()
         await perform(.answer, args)
@@ -310,7 +344,11 @@ final class LetterStore {
         revision += 1
         saving?.cancel()
         message = nil
-        for item in ["session", key("day"), key("draft"), key("invite")] {
+        sound.stop()
+        recording = nil
+        do { try vault.removeDraft(for: key("draft")) }
+        catch { message = ServiceError("secure_storage").localizedDescription }
+        for item in ["session", key("day"), key("invite")] {
             do { try vault.remove(item) } catch { message = ServiceError("secure_storage").localizedDescription }
         }
         session = nil

@@ -45,13 +45,20 @@ class LocalPairTest {
             assertTrue(api.page(me, args).memories.isEmpty())
             assertFailsWith<ServiceFailure> { api.page(guest, args) }.also { assertEquals("pair_changed", it.code) }
             write("joined-" + turn)
-            val answer = args + ("text" to "The rosemary by our gate")
+            val voice = System.getenv("TW_TEST_VOICE") == "1"
+            val answer = args.toMutableMap().apply {
+                put("text", "The rosemary by our gate")
+                if (voice) put("audio", VoiceDraft.create(File(folder, "south.m4a").readBytes(), 1).encoded)
+            }
             if (turn == 1) {
                 waitFor("sealed-" + turn)
                 val locked = api.post(me, Operation.State)
                 assertFalse(locked.toString().contains("loaf"))
                 assertNull(api.snapshot(me).today?.theirs)
                 assertTrue(api.page(me, args).memories.isEmpty())
+                if (voice) assertFailsWith<ServiceFailure> {
+                    api.post(me, Operation.Audio, args + ("speaker" to "theirs"))
+                }.also { assertEquals("locked", it.code) }
                 val start = System.nanoTime()
                 assertTrue(api.snapshot(me, Operation.Answer, answer).today?.unlocked == true)
                 println("Kotlin second send to decoded reveal (ms) " + (System.nanoTime() - start) / 1e6)
@@ -62,6 +69,12 @@ class LocalPairTest {
                 waitFor("replied-" + turn)
             }
             assertEquals("A warm loaf on the walk home", api.page(me, args).memories.single().theirs?.text)
+            if (voice) {
+                val memory = api.page(me, args).memories.single()
+                assertTrue(api.audio(me,key.pair,memory,false).contentEquals(File(folder, "north.m4a").readBytes()))
+                assertTrue(api.audio(me,key.pair,memory,true).contentEquals(File(folder, "south.m4a").readBytes()))
+                assertFailsWith<ServiceFailure> { api.audio(guest, key.pair, memory, false) }
+            }
             assertEquals(1, api.snapshot(me).pair?.streak)
             write("checked-" + turn)
             waitFor("ended-" + turn)

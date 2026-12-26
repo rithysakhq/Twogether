@@ -101,7 +101,7 @@ private struct QuietSurface: ButtonStyle {
         configuration.label
             .foregroundStyle(enabled ? Paper.onBerry : Paper.muted)
             .padding(.horizontal, 18).padding(.vertical, 12)
-            .background(enabled ? Paper.berry : Paper.sheet, in: .capsule)
+            .background { Capsule().fill(enabled ? Paper.berry : Paper.sheet) }
             .overlay { Capsule().strokeBorder(enabled ? Paper.berry : Paper.seam) }
             .opacity(configuration.isPressed ? 0.82 : 1)
     }

@@ -21,7 +21,7 @@ struct TwogetherMac: App {
                     }
                 }
                 .keyboardShortcut(.return, modifiers: [.command])
-                .disabled(!store.hasText || store.section != .today || store.busy)
+                .disabled(!store.readyToSend || store.section != .today)
             }
         }
     }

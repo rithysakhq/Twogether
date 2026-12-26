@@ -20,6 +20,7 @@ fun Today(model: LetterViewModel, state: LetterState) {
     val pair = state.snapshot?.pair ?: return
     val day = state.snapshot?.today ?: return
     val focus = LocalFocusManager.current
+    var recording by remember(day.id, day.state) { mutableStateOf(false) }
     LetterPage {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -48,8 +49,9 @@ fun Today(model: LetterViewModel, state: LetterState) {
                             Text(state.length.toString() + " / 1,500")
                         }
                     })
+                if (Demo.enabled) key(day.id) { VoiceControls(model, state, recording) { recording = it } }
                 Action(if (state.pending) "Retry sending" else stringResource(R.string.send_note),
-                    enabled = state.draft.isNotBlank() && state.length <= 1500, busy = state.busy) {
+                    enabled = !recording && (state.draft.isNotBlank() || state.voice != null) && state.length <= 1500, busy = state.busy) {
                     focus.clearFocus()
                     model.run { answer() }
                 }
@@ -57,14 +59,14 @@ fun Today(model: LetterViewModel, state: LetterState) {
                     day.skipRequested -> Detail("You offered to skip. The day stays open unless you both agree.")
                     day.partnerSkip -> Detail("Your partner offered a day off. Agree to skip, or send a note to keep today’s question.")
                 }
-                Quiet(when {
+                if (!recording) Quiet(when {
                     day.skipRequested -> "Withdraw skip request"
                     day.partnerSkip -> "Agree to skip today"
                     else -> "Suggest skipping today"
                 }) { model.run { skip() } }
             }
             Phase.Waiting -> {
-                day.mine?.let { Note("You", it.text) }
+                day.mine?.let { note -> Note("You", note.text) { if (note.voice) Detail("Voice note attached") } }
                 Text("Sent and sealed", style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -87,12 +89,12 @@ fun Revealed(day: Day, partner: String, model: LetterViewModel) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 540.dp) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
-                Box(Modifier.weight(1f)) { Note(partner, theirs.text, true, theirs.reaction) }
-                Box(Modifier.weight(1f)) { Note("You", mine.text, reaction = mine.reaction) }
+                Box(Modifier.weight(1f)) { ReplyNote(model, day, partner, theirs, false) }
+                Box(Modifier.weight(1f)) { ReplyNote(model, day, "You", mine, true) }
             }
         } else Column(verticalArrangement = Arrangement.spacedBy(Spacing.small)) {
-            Note(partner, theirs.text, true, theirs.reaction)
-            Note("You", mine.text, reaction = mine.reaction)
+            ReplyNote(model, day, partner, theirs, false)
+            ReplyNote(model, day, "You", mine, true)
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {

@@ -87,7 +87,7 @@ targets:
   TwogetherMacTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Tests, MacTests, Shared]
+    sources: [Tests, MacTests, Shared, TwogetherKit/Tests/TwogetherKitTests/SyntheticTone.swift]
     dependencies:
       - package: TwogetherKit
     settings:

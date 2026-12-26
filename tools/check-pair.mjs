@@ -31,6 +31,7 @@ if (home) for (const [option, suffix] of Object.entries({
   "scratch-path": "build", "cache-path": "cache", "config-path": "config", "security-path": "security",
 })) swift.push("--" + option, join(home, "spm", suffix))
 const compose = process.argv.includes("--compose")
+if (process.argv.includes("--voice") && !compose) process.env.TW_TEST_VOICE = "1"
 const tests = compose
   ? [":app:testDebugUnitTest", "--rerun", "--tests", "*LocalJourneyTest"]
   : ["-PdomainOnly", ":core:test", "--rerun", "--tests", "*LocalPairTest"]
@@ -40,6 +41,7 @@ try {
     run(process.platform === "win32" ? "gradlew.bat" : "./gradlew",
       ["--no-daemon", "--max-workers=1", ...tests], join(root, "android")),
   ])
+  if (process.env.TW_TEST_VOICE === "1") console.log("Both synthetic AAC uploads and authenticated downloads passed.")
   console.log("Both roles passed. Swift and Kotlin each sent first, observed the lock, verified history and denied former access.")
 } finally {
   stop()

@@ -119,7 +119,9 @@ public struct PrivateDraft: Codable, Equatable, Sendable {
     public let key: DraftKey
     public var text: String
     public var pending: Bool
-    public init(key: DraftKey, text: String, pending: Bool) {
+    public var voice: VoiceDraft?
+    public init(key: DraftKey, text: String, pending: Bool, voice: VoiceDraft? = nil) {
+        self.voice = voice
         self.key = key
         self.text = text
         self.pending = pending

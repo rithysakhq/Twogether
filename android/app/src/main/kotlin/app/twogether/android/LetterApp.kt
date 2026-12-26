@@ -43,7 +43,7 @@ fun LetterApp(model: LetterViewModel, state: LetterState) {
                 state.starting -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                state.step == Step.Home -> key(state.snapshot?.pair?.id) { PairedHome(model, state) }
+                state.step == Step.Home -> key(state.snapshot?.pair?.id) { WithNotePlayer(model) { PairedHome(model, state) } }
                 state.step == Step.Pair -> Pairing(model, state)
                 else -> FirstMinute(model, state)
             }

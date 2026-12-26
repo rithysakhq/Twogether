@@ -36,6 +36,7 @@ data class LetterState(
     val email: String = "",
     val codeRequested: Boolean = false,
     val draft: String = "",
+    val voice: VoiceDraft? = null,
     val pending: Boolean = false,
     val message: String? = null,
     val history: List<Day> = emptyList(),
@@ -67,7 +68,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
     private fun currentStorage(): String? {
         val current = session ?: return null
         val open = view.snapshot?.takeIf { it.today?.state == Phase.Open && it.me.id == current.user.id }
-        val draft = open?.key?.let { PrivateDraft(it, view.draft, view.pending) }
+        val draft = open?.key?.let { PrivateDraft(it, view.draft, view.pending, view.voice) }
         return Wire.format.encodeToString(LocalState(current, open, view.invitation, draft))
     }
 
@@ -88,7 +89,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
                 val draft = local.draft?.takeIf { it.key == open?.key }
                 set { it.copy(step = if (open == null) Step.Email else Step.Home,
                     snapshot = open, name = open?.me?.name.orEmpty(), invitation = local.invite?.takeIf { i -> i.valid() },
-                    draft = draft?.text.orEmpty(), pending = draft?.pending ?: false) }
+                    draft = draft?.text.orEmpty(), pending = draft?.pending ?: false, voice = draft?.voice) }
                 refresh()
             }
         } catch (error: CancellationException) { throw error }
@@ -151,6 +152,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
             it.copy(step = step, snapshot = value, invitation = offer, name = value.me.name,
                 email = "", codeRequested = false, offline = false,
                 draft = if (keep) it.draft else "", pending = keep && it.pending,
+                voice = if (keep) it.voice else null,
                 history = if (pairChanged) emptyList() else it.history,
                 next = if (pairChanged) null else it.next,
                 search = if (pairChanged) "" else it.search, favouritesOnly = !pairChanged && it.favouritesOnly,
@@ -229,15 +231,54 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         }
     }
 
-    suspend fun answer(audio: String? = null) {
+    suspend fun attach(key: DraftKey, clip: VoiceDraft?) {
+        if (view.busy || view.snapshot?.key != key || view.snapshot?.today?.state != Phase.Open) return
+        if (clip != null && (clip.seconds !in 1..VoiceDraft.maxSeconds || runCatching { clip.bytes() }.isFailure)) {
+            notice(ServiceFailure("audio_invalid").guidance)
+            return
+        }
+        draftJob?.cancel()
+        set { it.copy(voice = clip, pending = false) }
+        persist()
+    }
+
+    suspend fun listen(day: Day, mine: Boolean): ByteArray? {
+        val current = session ?: return null
+        val pair = view.snapshot?.pair?.id ?: return null
+        if (view.snapshot?.today?.id != day.id && view.history.none { it.id == day.id }) return null
+        return try {
+            val bytes = api.audio(current, pair, day, mine)
+            if (session == current && view.snapshot?.pair?.id == pair) bytes else {
+                bytes.fill(0)
+                null
+            }
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) {
+            if (current == session && view.snapshot?.pair?.id == pair) {
+                fail(error)
+                if ((error as? ServiceFailure)?.code == "pair_changed") refresh()
+            }
+            null
+        }
+    }
+
+    suspend fun answer() {
         val key = view.snapshot?.key ?: return
+        if (view.snapshot?.today?.state != Phase.Open) return
+        val audio = view.voice?.encoded
         if (view.busy || view.length > 1500 || (view.draft.isBlank() && audio == null)) return
         val args = key.arguments.toMutableMap().apply {
             put("text", view.draft)
             if (audio != null) put("audio", audio)
         }
         set { it.copy(pending = true) }
-        perform(Operation.Answer, args)
+        draftJob?.cancel()
+        // Persist the exact payload before starting I/O so an interrupted POST
+        // can be retried without moving an answer to another day.
+        val ticket = revision
+        persist()
+        if (ticket == revision && view.snapshot?.key == key && view.pending)
+            perform(Operation.Answer, args)
         persist()
     }
 

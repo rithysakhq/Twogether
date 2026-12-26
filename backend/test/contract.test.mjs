@@ -10,13 +10,14 @@ process.env.TW_MAILBOX = folder
 const { start } = await import("../local/service.mjs")
 const { readMail } = await import("../local/mailbox.mjs")
 let db, service
+let online = true
 
 before(async () => {
   db = await openCluster({ until: 1 })
   const planted = await db.userFor("seed@example.test")
   await db.pool.query("insert into tw_private.people(id,name) values ($1, 'Seed')", [planted])
   await db.upgrade()
-  service = await start({ port: 0, db })
+  service = await start({ port: 0, db, online: () => online })
 })
 after(async () => {
   await service?.close()
@@ -92,4 +93,22 @@ test("clip access is authenticated, revocable and requires a mutual day", async 
   const thirdDevice = await signIn("May")
   assert.equal((await otherDevice.call("delete", { confirm: a.id })).deleted, true)
   assert.equal((await thirdDevice.call("state")).error, "signed_out")
+})
+
+test("an offline send can be retried once without duplicate history or premature reveal", async () => {
+  const a = await signIn("Robin")
+  const b = await signIn("Cedar")
+  const { invite } = await a.call("invite")
+  const { pair, today } = await b.call("join", invite)
+  const key = { pair:pair.id, day:today.id, prompt:today.prompt }
+  const first = { ...key, text:"A morning in the garden" }
+  online = false
+  try { await assert.rejects(a.call("answer", first), TypeError) }
+  finally { online = true }
+  assert.equal((await a.call("state")).today.state, "open")
+  assert.equal((await a.call("answer", first)).today.state, "waiting")
+  assert.equal((await b.call("state")).today.theirs, undefined)
+  assert.equal((await a.call("answer", first)).today.state,"waiting")
+  await b.call("answer", { ...key, text:"A quiet cup of tea" })
+  assert.equal((await a.call("history",key)).memories.length,1)
 })

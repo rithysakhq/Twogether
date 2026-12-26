@@ -6,6 +6,9 @@ import XCTest
 @MainActor
 final class LocalPairJourney: XCTestCase {
     private let app = XCUIApplication()
+    private var testInterruptions: Bool {
+        ProcessInfo.processInfo.environment["TW_TEST_INTERRUPTION"] == "1"
+    }
     private let pipe = FileManager.default.temporaryDirectory.appending(path: "twogether-test")
 
     private func marker(_ name: String, _ value: String = "ready") throws {
@@ -121,11 +124,36 @@ final class LocalPairJourney: XCTestCase {
             if turn == 1 {
                 try capture("typing")
                 app.terminate()
+                if testInterruptions {
+                    try marker("revoke")
+                    _ = try await read("revoked")
+                }
                 launch()
                 XCTAssertTrue(compose.waitForExistence(timeout: 12))
                 XCTAssertTrue((compose.value as? String)?.contains("warm loaf") == true)
+                if testInterruptions {
+                    tap("record-note")
+                    XCTAssertTrue(text("Microphone access is off").waitForExistence(timeout: 5))
+                    try capture("denied")
+                    tap("Dismiss message")
+                    try marker("disconnect")
+                    _ = try await read("offline")
+                    tap("Send my note")
+                    XCTAssertTrue(app.buttons["Retry sending"].waitForExistence(timeout: 10))
+                    XCTAssertFalse(text("rosemary").exists)
+                    try capture("pending")
+                    app.terminate()
+                    launch()
+                    XCTAssertTrue(app.buttons["Retry sending"].waitForExistence(timeout: 12))
+                    XCTAssertTrue((compose.value as? String)?.contains("warm loaf") == true)
+                    try capture("offline-restored")
+                    try marker("reconnect")
+                    _ = try await read("online")
+                }
             }
-            if turn == 2 && app.buttons["Send"].exists {
+            if turn == 1 && testInterruptions {
+                tap("Retry sending")
+            } else if turn == 2 && app.buttons["Send"].exists {
                 try capture("typing-dark")
                 tap("Send")
             } else {

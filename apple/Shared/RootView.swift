@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import AVFAudio
+#endif
 import TwogetherKit
 
 struct RootView: View {
@@ -9,6 +12,55 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let error = store.message {
+                HStack(spacing: 12) {
+                    Text(error).font(.subheadline).foregroundStyle(Paper.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button { store.message = nil } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("Dismiss message")
+                }.padding(.horizontal, 16).background(Paper.blush)
+            }
+            page
+        }
+        .overlay {
+            if phase == .background {
+                ZStack { Paper.page.ignoresSafeArea(); NotesMark() }
+            }
+        }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            store.sound.stop()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { change in
+            if (change.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                store.sound.stop()
+            }
+        }
+        #endif
+        .tint(Paper.berry)
+        .preferredColorScheme(appearance == "Light" ? .light : appearance == "Dark" ? .dark : nil)
+        .task(id: phase) {
+            guard phase == .active else {
+                if phase == .background || store.sound.isRecording || store.sound.playing != nil { store.sound.stop() }
+                store.saveDraft()
+                return
+            }
+            if store.starting {
+                await store.start()
+                if store.snapshot?.pair != nil { store.section = .init(rawValue: selected) ?? .today }
+            } else { await store.refresh() }
+            await store.poll()
+        }
+        .onChange(of: store.section) { _, section in
+            store.sound.stop()
+            selected = section.rawValue
+        }
+    }
+
+    private var page: some View {
         ZStack {
             Paper.page.ignoresSafeArea()
             if store.starting { ProgressView("Opening your notes…") }
@@ -28,33 +80,6 @@ struct RootView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.step)
-        .safeAreaInset(edge: .top) {
-            if let error = store.message {
-                HStack(spacing: 12) {
-                    Text(error).font(.subheadline).foregroundStyle(Paper.ink)
-                    Spacer()
-                    Button { store.message = nil } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
-                    }.buttonStyle(.plain).accessibilityLabel("Dismiss message")
-                }.padding(.horizontal, 16).background(Paper.blush)
-            }
-        }
-        .overlay {
-            if phase == .background {
-                ZStack { Paper.page.ignoresSafeArea(); NotesMark() }
-            }
-        }
-        .tint(Paper.berry)
-        .preferredColorScheme(appearance == "Light" ? .light : appearance == "Dark" ? .dark : nil)
-        .task(id: phase) {
-            guard phase == .active else { store.saveDraft(); return }
-            if store.starting {
-                await store.start()
-                if store.snapshot?.pair != nil { store.section = .init(rawValue: selected) ?? .today }
-            } else { await store.refresh() }
-            await store.poll()
-        }
-        .onChange(of: store.section) { _, section in selected = section.rawValue }
     }
 
     @ViewBuilder private var destinations: some View {

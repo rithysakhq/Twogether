@@ -38,7 +38,7 @@ import kotlinx.serialization.Serializable
     val arguments get() = mapOf("pair" to pair, "day" to day, "prompt" to prompt)
 }
 
-@Serializable data class PrivateDraft(val key: DraftKey, val text: String, val pending: Boolean) {
+@Serializable data class PrivateDraft(val key: DraftKey, val text: String, val pending: Boolean, val voice: VoiceDraft? = null) {
     override fun toString() = "PrivateDraft(redacted)"
 }
 

@@ -7,9 +7,12 @@ struct Today: View {
     @FocusState private var writing: Bool
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var compact: Bool { verticalSizeClass == .compact }
+    private var pinSend: Bool { horizontalSizeClass == .compact && !compact && !writing }
     #else
     private let compact = false
+    private let pinSend = false
     #endif
 
     var body: some View {
@@ -30,13 +33,20 @@ struct Today: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: store.snapshot?.today?.state)
         .refreshable { await store.refresh() }
         #if os(iOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if pinSend && store.snapshot?.today?.state == .open && !store.sound.isRecording {
+                submission
+                    .padding(.horizontal, Paper.gutter).padding(.vertical, 8)
+                    .background(Paper.page, ignoresSafeAreaEdges: [])
+            }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Button("Done") { writing = false }
                 Spacer()
                 Button("Send", systemImage: "paperplane") { send() }
                     .labelStyle(.titleAndIcon)
-                    .disabled(!store.hasText || !store.validLength || store.busy)
+                    .disabled(!store.readyToSend)
             }
         }
         #endif
@@ -94,10 +104,18 @@ struct Today: View {
             }
             .font(.footnote).foregroundStyle(Paper.muted)
         }.stationery()
+        if LetterService.enabled, let key = store.draftKey {
+            VoiceControls(store: store, key: key)
+                .onChange(of: store.sound.isRecording) { _, active in if active { writing = false } }
+        }
+        if !pinSend && !store.sound.isRecording { submission }
+        if !writing && !store.sound.isRecording { skipControls(day) }
+    }
+
+    private var submission: some View {
         Primary(store.pending ? "Retry sending" : "Send my note", symbol: "paperplane", busy: store.busy) {
             send()
-        }.disabled(!store.hasText || !store.validLength)
-        if !writing { skipControls(day) }
+        }.disabled(!store.readyToSend)
     }
 
     @ViewBuilder private func skipControls(_ day: Day) -> some View {
@@ -121,8 +139,18 @@ struct Revealed: View {
     @Bindable var store: LetterStore
     var body: some View {
         if day.unlocked, let mine = day.mine, let theirs = day.theirs {
-            Note(author: partner, bodyText: theirs.text, theirs: true, reaction: theirs.reaction, voice: theirs.voice)
-            Note(author: "You", bodyText: mine.text, reaction: mine.reaction, voice: mine.voice)
+            Note(author: partner, bodyText: theirs.text, theirs: true, reaction: theirs.reaction)
+            if theirs.voice && LetterService.enabled {
+                PlayVoice(store: store, id: day.id + ".theirs", label: "Play " + partner + "’s voice note") {
+                    await store.listen(day, mine: false)
+                }
+            }
+            Note(author: "You", bodyText: mine.text, reaction: mine.reaction)
+            if mine.voice && LetterService.enabled {
+                PlayVoice(store: store, id: day.id + ".mine", label: "Play your voice note") {
+                    await store.listen(day, mine: true)
+                }
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { actions }
                 VStack(alignment: .leading, spacing: 4) { actions }

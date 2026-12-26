@@ -10,6 +10,11 @@ private let bridgePath = ProcessInfo.processInfo.environment["TW_BRIDGE"]
 func localPairAcrossLanguages() async throws {
     let folder = URL(filePath: try #require(bridgePath))
     let api = LetterService()
+    let voice = ProcessInfo.processInfo.environment["TW_TEST_VOICE"] == "1"
+    let first = voice ? try SyntheticTone.encode(in: folder, frequency: 330) : nil
+    let second = voice ? try SyntheticTone.encode(in: folder, frequency: 510) : nil
+    try first?.write(to: folder.appending(path: "north.m4a"))
+    try second?.write(to: folder.appending(path: "south.m4a"))
     let email = "fern@example.test"
     func write(_ marker: String, _ value: String = "ready") throws {
         try Data(value.utf8).write(to: folder.appending(path: marker), options: .atomic)
@@ -42,6 +47,7 @@ func localPairAcrossLanguages() async throws {
         #expect(try await api.page(key.arguments, as: me).memories.isEmpty)
         var args = key.arguments
         args["text"] = "A warm loaf on the walk home"
+        if let first { args["audio"] = first.base64EncodedString() }
         if turn == 1 {
             let sent = try await api.snapshot(Envelope(.answer, args), as: me)
             #expect(sent.today?.state == .waiting)
@@ -56,6 +62,11 @@ func localPairAcrossLanguages() async throws {
             #expect(locked.today?.state == .open)
             #expect(locked.today?.theirs == nil)
             #expect(try await api.page(key.arguments, as: me).memories.isEmpty)
+            if voice {
+                await #expect(throws: ServiceError("locked")) {
+                    _ = try await api.post(Envelope(.audio, ["pair": key.pair, "day": key.day, "speaker": "theirs"]), as: me)
+                }
+            }
             let reply = try await api.snapshot(Envelope(.answer, args), as: me)
             #expect(reply.today?.unlocked == true)
             try write("replied-\(turn)")
@@ -63,6 +74,13 @@ func localPairAcrossLanguages() async throws {
         let page = try await api.page(key.arguments, as: me)
         #expect(page.memories.count == 1)
         #expect(page.memories.first?.theirs?.text == "The rosemary by our gate")
+        if let first, let second {
+            let memory = try #require(page.memories.first)
+            let own = try await api.audio(pair: key.pair, day: memory, mine: true, as: me)
+            let theirs = try await api.audio(pair: key.pair, day: memory, mine: false, as: me)
+            #expect(own == first && theirs == second)
+            try SyntheticTone.verify(theirs, in: folder)
+        }
         try await waitFor("checked-\(turn)")
         let cleared = try await api.snapshot(Envelope(.unpair, ["pair": key.pair, "confirm": me.user.id]), as: me)
         #expect(cleared.pair == nil)

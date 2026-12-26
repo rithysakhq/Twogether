@@ -1,5 +1,7 @@
 package app.twogether.android
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -19,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -146,6 +149,19 @@ class LocalJourneyTest {
                 scale = 1.55f
                 capture("today-large")
                 scale = 1f
+                tap("Record a voice note · 45 sec")
+                app.runOnIdle {
+                    val request = requireNotNull(shadowOf(app.activity).lastRequestedPermission)
+                    assertArrayEquals(arrayOf(Manifest.permission.RECORD_AUDIO), request.requestedPermissions)
+                    @Suppress("DEPRECATION")
+                    app.activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                        intArrayOf(PackageManager.PERMISSION_DENIED))
+                }
+                waitFor("Dismiss")
+                assertTrue(state().message?.contains("Microphone access is off") == true)
+                capture("denied")
+                tap("Dismiss", scroll = false)
+                assertNull(state().voice)
                 read("sealed-1")
                 runBlocking {
                     assertFalse(api.post(me, Operation.State).toString().contains("loaf"))

@@ -2,8 +2,8 @@ import { asyncExitHook } from "exit-hook"
 import { pathToFileURL } from "node:url"
 import { start } from "./service.mjs"
 
-export async function serve(port = 47832) {
-  const service = await start({ port })
+export async function serve(port = 47832, online) {
+  const service = await start({ port, online })
   console.log("Twogether local demo listening at " + service.origin)
   console.log("Use only example.test addresses. Stop with Control-C to discard the demo.")
   let closing
