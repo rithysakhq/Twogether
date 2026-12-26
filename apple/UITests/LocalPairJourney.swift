@@ -92,6 +92,12 @@ final class LocalPairJourney: XCTestCase {
         let compose = app.descendants(matching: .any)["composer"].firstMatch
         for turn in 1...2 {
             XCTAssertTrue(app.buttons["Create an invitation"].waitForExistence(timeout: 15))
+            if testInterruptions && turn == 1 {
+                tap("Your account")
+                XCTAssertTrue(app.buttons["Edit my name"].waitForExistence(timeout: 6))
+                try capture("account")
+                tap("Done")
+            }
             try capture("pair-\(turn)")
             tap("Create an invitation")
             let invitation = app.staticTexts["invitation"]
@@ -187,6 +193,11 @@ final class LocalPairJourney: XCTestCase {
         }
         tap("Sign out")
         XCTAssertTrue(app.buttons["Show me how"].waitForExistence(timeout: 12))
+        if testInterruptions {
+            app.terminate()
+            try marker("restore-microphone-prompt")
+            _ = try await read("prompt-restored")
+        }
         try marker("finished")
     }
 }

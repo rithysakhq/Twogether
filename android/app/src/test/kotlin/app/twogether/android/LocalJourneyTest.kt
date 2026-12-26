@@ -115,6 +115,12 @@ class LocalJourneyTest {
         fun state() = model.letters.state.value
         fun stable() = app.waitUntil(timeoutMillis = 12000) { !state().busy }
         stable()
+        tap("Your account")
+        waitFor("Delete my account")
+        tap("Delete my account")
+        waitFor("Permanently delete this account?")
+        tap("Cancel", scroll = false)
+        tap("Back to pairing")
         val me = Wire.format.decodeFromJsonElement<Session>(
             Wire.format.parseToJsonElement(requireNotNull(store.saved)).jsonObject.getValue("session"))
         val guestEmail = "jo@example.test"
@@ -195,6 +201,14 @@ class LocalJourneyTest {
             capture("memories-" + turn)
             tap("Us", scroll = false)
             waitFor("Edit my name")
+            val personal = runBlocking { model.letters.personalExport(me.user.id,key.pair) }
+            val json = requireNotNull(personal).decodeToString()
+            assertTrue(json.contains("rosemary"))
+            assertFalse(json.contains("loaf"))
+            assertFalse(json.contains(me.accessToken))
+            tap("Export my notes")
+            waitFor("Save an unencrypted copy?")
+            tap("Cancel", scroll = false)
             capture("us-" + turn)
             write("checked-" + turn)
             read("ended-" + turn)

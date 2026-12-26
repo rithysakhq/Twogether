@@ -54,8 +54,6 @@ struct Us: View {
     @Bindable var store: LetterStore
     @AppStorage("appearance") private var appearance = "System"
     @State private var unpair = false
-    @State private var deleting = false
-    @State private var editing = false
 
     var body: some View {
         PageLayout(spacing: 16, top: 16) {
@@ -70,16 +68,7 @@ struct Us: View {
                     Hint("\(pair.streak) \(pair.streak == 1 ? "day" : "days") of notes together", symbol: "flame")
                 }
                 Divider()
-                if editing {
-                    TextField("First name", text: $store.name).entryField()
-                    Primary("Save name", busy: store.busy) {
-                        Task {
-                            if await store.perform(.profile, ["name": store.name]) { editing = false }
-                        }
-                    }
-                } else {
-                    Button("Edit my name") { editing = true }.frame(minHeight: 44)
-                }
+                ProfileEditor(store: store)
                 Picker("Appearance", selection: $appearance) {
                     ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
                 }
@@ -99,13 +88,7 @@ struct Us: View {
                     } message: {
                         Text("You’ll both lose access to these notes and favourites. Pairing again starts a new history.")
                     }
-                Button("Delete my account", role: .destructive) { deleting = true }
-                    .frame(minHeight: 44)
-                    .confirmationDialog("Permanently delete this account?", isPresented: $deleting, titleVisibility: .visible) {
-                        Button("Delete account and history", role: .destructive) { Task { await store.deleteAccount() } }
-                    } message: {
-                        Text("Your account and shared notes will be deleted for both people. This cannot be undone.")
-                    }
+                AccountTools(store: store)
             }
         }
     }

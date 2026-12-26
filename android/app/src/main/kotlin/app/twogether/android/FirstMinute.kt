@@ -113,7 +113,7 @@ fun FirstMinute(model: LetterViewModel, state: LetterState) {
                         if (state.codeRequested) Quiet("I already have a code") { letters.move(Step.Code) }
                     } else {
                         Action("Save my name", enabled = name.isNotBlank(), busy = state.busy) {
-                            model.run { perform(Operation.Profile, mapOf("name" to name, "zone" to ZoneId.systemDefault().id)) }
+                            model.run { perform(Operation.Profile, mapOf("name" to name, "zone" to defaultTimeZone())) }
                         }
                         Quiet("Sign out") { model.run { signOut() } }
                     }
@@ -149,11 +149,23 @@ fun FirstMinute(model: LetterViewModel, state: LetterState) {
 
 @Composable
 fun Pairing(model: LetterViewModel, state: LetterState) {
+    var preferences by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var preview by rememberSaveable { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current
-    BackHandler(joining || preview) { joining = false; preview = false }
+    BackHandler(joining || preview || preferences) { joining = false; preview = false; preferences = false }
+    if (preferences) {
+        LetterPage {
+            Quiet("Back to pairing") { preferences = false }
+            Text("Your account", style = MaterialTheme.typography.headlineLarge)
+            ProfileControls(model, state)
+            DisplayControls(model)
+            HorizontalDivider()
+            AccountTools(model, state)
+        }
+        return
+    }
     LetterPage {
         if (preview) {
             Example(false)
@@ -206,6 +218,7 @@ fun Pairing(model: LetterViewModel, state: LetterState) {
             Detail("Your shared day starts at midnight in the inviter’s time zone.")
             HorizontalDivider()
             Quiet("Explore an example") { preview = true }
+            Quiet("Your account") { preferences = true }
         }
         Quiet("Sign out") { model.run { signOut() } }
     }

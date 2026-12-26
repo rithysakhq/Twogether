@@ -10,6 +10,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
+fun defaultTimeZone(): String = ZoneId.systemDefault().id.takeIf { "/" in it } ?: "UTC"
+
 enum class Step { Welcome, Sealed, Example, Email, Code, Name, Pair, Home }
 enum class Destination { Today, Memories, Us }
 
@@ -177,7 +179,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         apply(initial)
         if (initial.me.name.isEmpty() && firstName.isNotEmpty()) {
             apply(api.snapshot(current, Operation.Profile,
-                mapOf("name" to firstName, "zone" to ZoneId.systemDefault().id)))
+                mapOf("name" to firstName, "zone" to defaultTimeZone())))
         }
     }
 
@@ -311,6 +313,20 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         session = null
         set { LetterState(starting = false) }
         persist()
+    }
+
+    suspend fun personalExport(owner: String, pair: String?): ByteArray? {
+        val current = session ?: return null
+        if (current.user.id != owner || view.snapshot?.pair?.id != pair || view.busy) return null
+        return try {
+            val response = api.post(current, Operation.Export, mapOf("confirm" to current.user.id))
+            if (current != session || view.snapshot?.pair?.id != pair) null
+            else PersonalExport.checked(response)
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) {
+            if (current == session) fail(error)
+            null
+        }
     }
 
     suspend fun signOut() {

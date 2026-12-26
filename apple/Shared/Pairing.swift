@@ -5,6 +5,8 @@ struct Pairing: View {
     @Bindable var store: LetterStore
     @State private var example = false
     @State private var joining = false
+    @State private var preferences = false
+    @AppStorage("appearance") private var appearance = "System"
 
     var body: some View {
         PageLayout(width: 500) {
@@ -51,8 +53,24 @@ struct Pairing: View {
                 Hint("Your shared day will start at midnight in the inviter’s time zone.", symbol: "clock")
                 Divider()
                 QuietButton("Explore an example") { example = true }
+                QuietButton("Your account") { preferences = true }
             }
             QuietButton("Sign out") { Task { await store.signOut() } }
+        }
+        .sheet(isPresented: $preferences) {
+            NavigationStack {
+                PageLayout(width: 480) {
+                    ProfileEditor(store: store)
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
+                    }.pickerStyle(.segmented)
+                    Divider()
+                    AccountTools(store: store)
+                    if let message = store.message { Hint(message, symbol: "info.circle") }
+                }
+                .navigationTitle("Your account").compactTitle()
+                .toolbar { Button("Done") { preferences = false } }
+            }.frame(minWidth: 300, idealWidth: 500, minHeight: 440, idealHeight: 610)
         }
         .sheet(isPresented: $example) {
             NavigationStack {

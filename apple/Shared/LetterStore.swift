@@ -42,7 +42,7 @@ final class LetterStore {
     var name = ""
     var email = ""
     var otp = ""
-    var zone = TimeZone.current.identifier
+    var zone = TimeZone.current.identifier.contains("/") ? TimeZone.current.identifier : "UTC"
     var code = ""
     var search = ""
     var favouritesOnly = false
@@ -317,6 +317,21 @@ final class LetterStore {
             memories = (more ? memories : []) + page.memories
             next = page.next
         } catch { if searchID == stamp && !Task.isCancelled { report(error) } }
+    }
+
+    func personalExport() async -> Data? {
+        guard !busy, let session, session.user.id == snapshot?.me.id else { return nil }
+        let pair = snapshot?.pair?.id
+        busy = true
+        defer { busy = false }
+        do {
+            let bytes = try await api.personalExport(as: session)
+            guard session == self.session, pair == snapshot?.pair?.id else { return nil }
+            return bytes
+        } catch {
+            if session == self.session { report(error) }
+            return nil
+        }
     }
 
     func deleteAccount() async {
