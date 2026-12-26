@@ -6,7 +6,7 @@ import Testing
 /// File exchange is limited to a throwaway private test directory.
 private let bridgePath = ProcessInfo.processInfo.environment["TW_BRIDGE"]
 
-@Test(.enabled(if: bridgePath != nil))
+@Test(.enabled(if: bridgePath != nil && LetterService.enabled))
 func localPairAcrossLanguages() async throws {
     let folder = URL(filePath: try #require(bridgePath))
     let api = LetterService()
@@ -88,4 +88,19 @@ func localPairAcrossLanguages() async throws {
         try await waitFor("denied-\(turn)")
     }
     await api.signOut(me)
+}
+
+@Test func networkTransportMatchesBuildConfiguration() async throws {
+    #if DEBUG && (targetEnvironment(simulator) || os(macOS))
+    #expect(LetterService.enabled)
+    #else
+    #expect(!LetterService.enabled)
+    let api = LetterService()
+    let email = "fern@example.test"
+    let preview = ServiceError("preview")
+    await #expect(throws: preview) { try await api.requestCode(email) }
+    await #expect(throws: preview) { _ = try await api.verify(email, code: "") }
+    let session = Session(accessToken: "", user: .init(id: ""))
+    await #expect(throws: preview) { _ = try await api.post(Envelope(.state), as: session) }
+    #endif
 }

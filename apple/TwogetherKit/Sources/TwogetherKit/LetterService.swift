@@ -1,5 +1,7 @@
 import Foundation
+#if DEBUG && (targetEnvironment(simulator) || os(macOS))
 import PostgREST
+#endif
 
 public protocol Letters: Sendable {
     func requestCode(_ email: String) async throws
@@ -21,6 +23,7 @@ public extension Letters {
     }
 }
 
+#if DEBUG && (targetEnvironment(simulator) || os(macOS))
 private final class LocalTransport: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
@@ -36,13 +39,7 @@ public actor LetterService: Letters {
     private let http: URLSession
     private struct Failure: Decodable { let error: String? }
 
-    public static var enabled: Bool {
-        #if DEBUG && (targetEnvironment(simulator) || os(macOS))
-        true
-        #else
-        false
-        #endif
-    }
+    public static let enabled = true
 
     public init() {
         let configuration = URLSessionConfiguration.ephemeral
@@ -63,7 +60,6 @@ public actor LetterService: Letters {
     }
 
     private func auth(_ path: String, values: [String: String], token: String? = nil) async throws -> Data {
-        guard Self.enabled else { throw ServiceError("preview") }
         var request = URLRequest(url: root.appending(path: "auth/v1/" + path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -89,7 +85,6 @@ public actor LetterService: Letters {
     }
 
     public func post(_ envelope: Envelope, as session: Session) async throws -> Data {
-        guard Self.enabled else { throw ServiceError("preview") }
         let client = PostgrestClient(
             url: root.appending(path: "rest/v1"),
             headers: ["Authorization": "Bearer " + session.accessToken],
@@ -109,3 +104,16 @@ public actor LetterService: Letters {
         catch { throw ServiceError.invalid }
     }
 }
+#else
+/// The standalone example has no network transport or authenticated session.
+public actor LetterService: Letters {
+    public static let enabled = false
+    public init() {}
+    public func requestCode(_ email: String) async throws { throw ServiceError("preview") }
+    public func verify(_ email: String, code: String) async throws -> Session { throw ServiceError("preview") }
+    public func signOut(_ session: Session) async {}
+    public func post(_ envelope: Envelope, as session: Session) async throws -> Data {
+        throw ServiceError("preview")
+    }
+}
+#endif

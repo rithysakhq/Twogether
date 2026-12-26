@@ -2,7 +2,7 @@
 
 Open `Twogether.xcodeproj`, choose **Twogether** for an iPhone or iPad simulator, or **TwogetherMac** for a Mac. Run the [local service](../backend/README.md) on the same Mac for the signed-in experience. Use Debug and synthetic notes only. The shared schemes and SwiftPM resolution are checked in. The targets require iOS/iPadOS 18 or macOS 15, Swift 6.2+ and a current SDK with the iOS and macOS 26 glass APIs. Xcode 27.3 is the reference toolchain. No signing team is set.
 
-The app enables the development adapter only in Debug simulator and Mac builds. Device and release builds keep the self-contained example. Identifiers are provisional. No physical-device installation or account enrolment is needed.
+Only Debug simulator and Mac builds compile the development transport. Release builds omit the microphone purpose string and the Mac sandbox grants for audio input, selected files and outgoing connections. Physical-device and Release builds keep the self-contained example. Identifiers are provisional. No physical-device installation or account enrolment is needed.
 
 ## iPhone and iPad
 

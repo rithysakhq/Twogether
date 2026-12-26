@@ -151,6 +151,7 @@ struct QuietButton: View {
 }
 
 struct Note: View {
+    @Environment(\.dynamicTypeSize) private var size
     let author: String
     let bodyText: String
     var theirs = false
@@ -158,9 +159,13 @@ struct Note: View {
     var voice = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            let stacked = size >= .xxLarge || author.count > 18
+            let labels = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                 : AnyLayout(HStackLayout(spacing: 8))
+            labels {
                 Text(author).font(.headline).foregroundStyle(theirs ? Paper.teal : Paper.berry)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                if !stacked { Spacer() }
                 if let reaction {
                     Label(reaction == "heart" ? "Loved" : reaction == "talk" ? "Let’s talk" : "Made me smile",
                           systemImage: reaction == "heart" ? "heart.fill" : reaction == "talk" ? "bubble" : "face.smiling")
@@ -168,11 +173,12 @@ struct Note: View {
                 }
             }
             if !bodyText.isEmpty {
-                Text(verbatim: bodyText).font(.body).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: bodyText).font(size.readingBody).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             if voice { Label("Voice note", systemImage: "waveform").foregroundStyle(Paper.teal) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .stationery()
         .accessibilityElement(children: .combine)
     }

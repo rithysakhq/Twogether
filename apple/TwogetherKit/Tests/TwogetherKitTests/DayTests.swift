@@ -22,3 +22,14 @@ import Testing
     #expect(brisbane.component(.day, from: reset) == 27)
     #expect(brisbane.component(.hour, from: reset) == 10)
 }
+
+@Test func fixedCivilDateParsingSurvivesBoundariesAndRejectsOverflow() throws {
+    for valid in ["1999-12-31", "2000-02-29", "2026-01-01", "2032-02-29", "2032-03-01"] {
+        let parsed = try #require(CivilDate.parse(valid))
+        #expect(CivilDate.string(parsed) == valid)
+    }
+    for invalid in ["2026-04-31", "2027-02-29", "2026-13-01", "2032-03-1 ", "2026-0a-02", "2026-1-01"] {
+        #expect(CivilDate.parse(invalid) == nil)
+    }
+    #expect(CivilDate.distance(from: "2032-02-28", to: "2032-03-01") == 2)
+}

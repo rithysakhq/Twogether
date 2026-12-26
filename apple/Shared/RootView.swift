@@ -7,6 +7,8 @@ import TwogetherKit
 struct RootView: View {
     @Bindable var store: LetterStore
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var systemSize
+    @AppStorage("comfortableReading") private var largeReading = false
     @AppStorage("appearance") private var appearance = "System"
     @Binding var selected: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,6 +42,7 @@ struct RootView: View {
             }
         }
         #endif
+        .environment(\.dynamicTypeSize, largeReading ? max(.xxLarge, systemSize) : systemSize)
         .tint(Paper.berry)
         .preferredColorScheme(appearance == "Light" ? .light : appearance == "Dark" ? .dark : nil)
         .task(id: phase) {
@@ -58,10 +61,6 @@ struct RootView: View {
             guard !store.starting, let ticket = ReminderRouter.shared.pending else { return }
             await store.followReminder(ticket)
             if ReminderRouter.shared.pending == ticket { ReminderRouter.shared.pending = nil }
-        }
-        .onOpenURL { store.receiveInvitation($0) }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            if let url = activity.webpageURL { store.receiveInvitation(url) }
         }
         .onChange(of: store.section) { _, section in
             store.sound.stop()
@@ -152,5 +151,11 @@ struct RootView: View {
 struct LetterWindow: View {
     let store: LetterStore
     @SceneStorage("currentSection") private var selected = "Today"
-    var body: some View { RootView(store: store, selected: $selected) }
+    var body: some View {
+        RootView(store: store, selected: $selected)
+            .onOpenURL { store.receiveInvitation($0) }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                if let url = activity.webpageURL { store.receiveInvitation(url) }
+            }
+    }
 }

@@ -44,10 +44,136 @@ final class DesktopJourney: XCTestCase {
         try data.write(to: directory.appending(path: name + ".png"), options: .atomic)
     }
 
+    private func code(_ address: String) async throws -> String {
+        let reader = JSONDecoder()
+        let env = ProcessInfo.processInfo.environment
+        let base = URL(filePath: try XCTUnwrap(env["TW_MAILBOX"]), directoryHint: .isDirectory)
+        // A test host may supply an in-memory inbox when the test runner
+        // cannot read the private mailbox directory.
+        if let value = env["TW_TEST_INBOX_PORT"], let port = UInt16(value),
+           let nonce = env["TW_TEST_INBOX_NONCE"] {
+            let url = URL(string: "http://127.0.0.1:\(port)/")!
+            var request = URLRequest(url: url, timeoutInterval: 4)
+            request.httpMethod = "POST"
+            request.setValue(nonce, forHTTPHeaderField: "X-Test-Inbox")
+            request.httpBody = Data(address.utf8)
+            let (data, _) = try await URLSession(configuration: .ephemeral).data(for: request)
+            return try reader.decode(Mail.self, from: data).token
+        }
+        return try reader.decode(Mail.self, from: Data(contentsOf: base.appending(path: address))).token
+    }
+
+    /// Time app work plus offscreen rasterization, excluding login, OS startup
+    /// and display refresh. Each pass has a fresh process and Keychain scope.
+    func testMeasuredDesktop() async throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["TW_MAC_MEASURE"] == "1", "Requires the synthetic history fixture")
+        _ = NSApplication.shared.setActivationPolicy(.prohibited)
+        let output = URL(filePath: try XCTUnwrap(env["TW_EVIDENCE"]), directoryHint: .isDirectory)
+        let protected = output.appending(path: "vault-" + UUID().uuidString, directoryHint: .isDirectory)
+        let vault = PrivateVault(namespace: ".desktop-test." + UUID().uuidString, draftDirectory: protected)
+        let api = LetterService()
+        let address = "rory@example.test"
+        try await api.requestCode(address)
+        let user = try await api.verify(address, code: try await code(address))
+        defer {
+            try? vault.removeDraft(for: user.user.id + ".draft")
+            for item in ["day", "draft", "invite", "reminder"] { try? vault.remove(user.user.id + "." + item) }
+            try? vault.remove("session")
+            try? FileManager.default.removeItem(at: protected)
+        }
+        try vault.save(user, "session")
+        var results: [String: Double] = [:]
+        func elapsed(_ start: CFTimeInterval) -> Double { (CACurrentMediaTime() - start) * 1000 }
+        func raster(_ target: NSView) throws -> NSBitmapImageRep {
+            target.layoutSubtreeIfNeeded()
+            let image = try XCTUnwrap(target.bitmapImageRepForCachingDisplay(in: target.bounds))
+            target.cacheDisplay(in: target.bounds, to: image)
+            return image
+        }
+        func keep(_ image: NSBitmapImageRep, _ name: String) throws {
+            let bytes = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+            try bytes.write(to: output.appending(path: name + ".png"), options: .atomic)
+        }
+        let start = CACurrentMediaTime()
+        let store = LetterStore(api: api, vault: vault, device: Alerts())
+        await store.start()
+        XCTAssertEqual(store.snapshot?.today?.state, .open)
+        XCTAssertNil(store.snapshot?.today?.theirs)
+        let size = NSSize(width: 680, height: 780)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil; window.close() }
+        let today = NSHostingView(rootView: Today(store: store)
+            .environment(\.scenePhase, .inactive).transaction { $0.disablesAnimations = true }
+            .frame(width: size.width, height: size.height))
+        window.contentView = today
+        _ = try raster(today)
+        results["readyMs"] = elapsed(start)
+        let edit = CACurrentMediaTime()
+        store.edit("The morning ferry")
+        _ = try raster(today)
+        results["editMs"] = elapsed(edit)
+        XCTAssertTrue(store.readyToSend)
+        let send = CACurrentMediaTime()
+        let posting = Task { await store.submit() }
+        while !store.pending && store.snapshot?.today?.state == .open && elapsed(send) < 4_000 {
+            await Task.yield()
+        }
+        _ = try raster(today)
+        results["feedbackMs"] = elapsed(send)
+        await posting.value
+        XCTAssertTrue(store.snapshot?.today?.unlocked == true)
+        XCTAssertEqual(store.snapshot?.today?.theirs?.text, "I kept the last postcard")
+        let reveal = try raster(today)
+        results["revealEpoch"] = Date().timeIntervalSince1970 * 1000
+        results["sendMs"] = elapsed(send)
+        try keep(reveal, "reveal")
+        let loading = CACurrentMediaTime()
+        store.section = .memories
+        let list = NSHostingView(rootView: Memories(store: store)
+            .environment(\.scenePhase, .inactive).frame(width: size.width, height: size.height))
+        window.contentView = list
+        while store.memories.isEmpty && elapsed(loading) < 5_000 {
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        XCTAssertEqual(store.memories.count, 20)
+        XCTAssertNotNil(store.next)
+        let first = try raster(list)
+        results["historyMs"] = elapsed(loading)
+        try keep(first, "page")
+        func findScroll(_ view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            for child in view.subviews {
+                if let scroll = findScroll(child) { return scroll }
+            }
+            return nil
+        }
+        let scroll = try XCTUnwrap(findScroll(list))
+        let clip = scroll.contentView
+        var steps: [Double] = []
+        for step in 1...12 {
+            let before = CACurrentMediaTime()
+            clip.scroll(to: NSPoint(x: 0, y: CGFloat(step * 145)))
+            scroll.reflectScrolledClipView(clip)
+            await Task.yield()
+            let image = try raster(list)
+            steps.append(elapsed(before))
+            if step == 12 { try keep(image, "scrolled") }
+        }
+        XCTAssertGreaterThan(clip.bounds.origin.y, 1000)
+        results["scrollStepMs"] = steps.reduce(0, +) / Double(steps.count)
+        results["slowestStepMs"] = steps.max()
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+        await store.signOut()
+        try JSONEncoder().encode(results).write(to: output.appending(path: "window.json"), options: .atomic)
+    }
+
     func testDesktopLetters() async throws {
         let env = ProcessInfo.processInfo.environment
         try XCTSkipUnless(env["TW_MAC_JOURNEY"] == "1", "Requires a disposable development service")
-        let base = URL(filePath: try XCTUnwrap(env["TW_MAILBOX"]), directoryHint: .isDirectory)
         let shots = URL(filePath: try XCTUnwrap(env["TW_EVIDENCE"]), directoryHint: .isDirectory)
         _ = NSApplication.shared.setActivationPolicy(.prohibited)
         let protected = shots.appending(path: "vault-" + UUID().uuidString, directoryHint: .isDirectory)
@@ -70,22 +196,6 @@ final class DesktopJourney: XCTestCase {
         desktop.zone = "Australia/Brisbane"
         desktop.email = "rory@example.test"
         await desktop.requestCode()
-        let reader = JSONDecoder()
-        func code(_ address: String) async throws -> String {
-            // A test host may supply an in-memory inbox when the test runner
-            // cannot read the private mailbox directory.
-            if let value = env["TW_TEST_INBOX_PORT"], let port = UInt16(value),
-               let nonce = env["TW_TEST_INBOX_NONCE"] {
-                let url = URL(string: "http://127.0.0.1:\(port)/")!
-                var request = URLRequest(url: url, timeoutInterval: 4)
-                request.httpMethod = "POST"
-                request.setValue(nonce, forHTTPHeaderField: "X-Test-Inbox")
-                request.httpBody = Data(address.utf8)
-                let (data, _) = try await URLSession(configuration: .ephemeral).data(for: request)
-                return try reader.decode(Mail.self, from: data).token
-            }
-            return try reader.decode(Mail.self, from: Data(contentsOf: base.appending(path: address))).token
-        }
         desktop.otp = try await code(desktop.email)
         await desktop.verify()
         let user = try XCTUnwrap(desktop.session)
@@ -205,6 +315,7 @@ final class DesktopJourney: XCTestCase {
         XCTAssertTrue(fetched == tone)
         try SyntheticTone.verify(XCTUnwrap(fetched), in: shots)
         try await capture("reveal-light", store: resumed, into: shots)
+        try await capture("reveal-large", store: resumed, into: shots, large: true)
         try await capture("reveal-dark", store: resumed, into: shots, scheme: .dark)
         let starred = await resumed.perform(.favourite, ["day": key.day, "enabled": "true"])
         XCTAssertTrue(starred)

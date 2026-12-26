@@ -21,3 +21,38 @@ enum Paper {
     static let small: CGFloat = 12
     static let corner: CGFloat = 20
 }
+
+struct ReadingPreference: View {
+    @AppStorage("comfortableReading") private var large = false
+
+    var body: some View {
+        Toggle("Larger reading text", isOn: $large)
+            .frame(minHeight: 44)
+            .accessibilityHint("Enlarges questions, replies and letters on this device.")
+    }
+}
+
+extension DynamicTypeSize {
+    var readingBody: Font {
+        #if os(macOS)
+        if self >= .xxLarge { return .system(size: 19) }
+        #endif
+        return .body
+    }
+
+    var readingLetter: Font {
+        #if os(macOS)
+        if self >= .xxLarge { return .system(size: 20, design: .serif) }
+        #endif
+        return .system(.body, design: .serif)
+    }
+
+    var readingQuestion: Font {
+        #if os(macOS)
+        if self >= .xxLarge { return .system(size: 36, weight: .semibold, design: .serif) }
+        #else
+        if isAccessibilitySize { return .system(.title2, design: .serif, weight: .semibold) }
+        #endif
+        return Paper.question
+    }
+}

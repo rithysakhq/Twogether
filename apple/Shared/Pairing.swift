@@ -83,6 +83,7 @@ struct Pairing: View {
                     Picker("Appearance", selection: $appearance) {
                         ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
                     }.pickerStyle(.segmented)
+                    ReadingPreference()
                     Divider()
                     AccountTools(store: store)
                     if let message = store.message { Hint(message, symbol: "info.circle") }

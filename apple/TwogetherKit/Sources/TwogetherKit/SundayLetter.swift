@@ -1,41 +1,5 @@
 import Foundation
 
-/// A civil date is a label in the couple's calendar, never device-local midnight.
-public enum CivilDate {
-    private static var calendar: Calendar {
-        var value = Calendar(identifier: .gregorian)
-        value.timeZone = .gmt
-        return value
-    }
-
-    public static func parse(_ label: String) -> Date? {
-        guard label.utf8.count == 10,
-              let date = ISO8601DateFormatter().date(from: label + "T12:00:00Z"),
-              string(date) == label else { return nil }
-        return date
-    }
-
-    public static func string(_ date: Date) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
-
-    public static func distance(from: String, to: String) -> Int? {
-        guard let a = parse(from), let b = parse(to) else { return nil }
-        return calendar.dateComponents([.day], from: a, to: b).day
-    }
-
-    public static func display(_ label: String) -> String {
-        guard let date = parse(label) else { return label }
-        return date.formatted(Date.FormatStyle(timeZone: .gmt).year().month(.wide).day())
-    }
-
-    static func isSunday(_ label: String) -> Bool {
-        guard let date = parse(label) else { return false }
-        return calendar.component(.weekday, from: date) == 1
-    }
-}
-
 public struct SundayLetter: Decodable, Sendable, Equatable {
     public let author: String
     public let pairId: String

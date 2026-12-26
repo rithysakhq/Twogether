@@ -38,7 +38,9 @@ targetTemplates:
         INFOPLIST_KEY_CFBundleName: Twogether
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: Berry
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record a short private answer. You can always write instead."
+      configs:
+        Debug:
+          INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record a short private answer. You can always write instead."
 targets:
   Twogether:
     templates: [client]
@@ -67,13 +69,13 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.lifestyle
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: YES
-        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
-        ENABLE_RESOURCE_ACCESS_AUDIO_INPUT: YES
-        ENABLE_USER_SELECTED_FILES: readwrite
         COMBINE_HIDPI_IMAGES: YES
       configs:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: app.twogether.mac.local
+          ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+          ENABLE_RESOURCE_ACCESS_AUDIO_INPUT: YES
+          ENABLE_USER_SELECTED_FILES: readwrite
           CODE_SIGN_IDENTITY: "-"
   TwogetherTests:
     type: bundle.unit-test

@@ -21,7 +21,9 @@ On Today, put the question directly on the page, then an open writing surface an
 
 Use 4, 8, 12, 16, 24, 32 and 48 for spacing. Use 20 inside note cards and 24 at the page edge. Small corners are 12 and paper corners 20. Scale text with the operating system. Keep phone actions at least 44 pt or 48 dp tall. Allow more lines before reducing a font. Keep an editable field and its feedback in view when the keyboard opens.
 
-Let system navigation and sheets handle [Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass). The custom primary style checks OS availability, Reduce Transparency, Increase Contrast, activity and enabled state. Keep reading and writing surfaces solid. Reserve motion for changes of state. On Android use [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3) controls and an [adaptive layout](https://developer.android.com/develop/ui/compose/layouts/adaptive). The fixed palette keeps the two roles recognizable across devices. Windows and GTK retain platform calendar, focus, keyboard and window behavior.
+Let system navigation and sheets handle [Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass). The custom primary style checks OS availability, Reduce Transparency, Increase Contrast, activity and enabled state. Keep reading and writing surfaces solid. Reserve motion for changes of state. On Android use [Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3) controls and an [adaptive layout](https://developer.android.com/develop/ui/compose/layouts/adaptive). Keep the authors’ berry and teal colors fixed. The optional Android 12+ device palette adjusts the canvas and navigation surfaces only where each existing label retains at least 4.5:1 contrast and outlines retain 3:1. Windows and GTK retain platform calendar, focus, keyboard and window behavior.
+
+Offer larger reading text within the account controls. SwiftUI preserves larger system choices and supplies an explicit larger serif and body on Mac. Compose keeps system text scaling with a floor of 1.25 when selected. Let the send button scroll with the composer at accessibility sizes. On iPad and Mac, place the two replies side by side only when each can have room for at least 270 points and the user has regular text size.
 
 ## Color contract
 
@@ -39,6 +41,10 @@ Let system navigation and sheets handle [Liquid Glass](https://developer.apple.c
 | Seam | #E9D8D6 | #4B3944 | decorative | decorative |
 
 Run `node tools/check-palette.mjs` at the repository root. It checks the shared roles, contrast of opaque text pairs, the Compose outline and primary container, and solid primary labels (6.56 light, 8.32 dark). It cannot certify translucent controls, real screens, system overlays or assistive technology.
+
+## Layout at the keyboard
+
+On iPhone use one Send button with Done above a visible software keyboard. Keep the draft and pending state in the scroll area. On Android use the 26/33 question style and a three-line minimum editor for short displays. Keep the submit action below the scroll area at compact heights, with large text, or while the keyboard is visible. When fewer than 240 dp remain, scroll the action with the editor to preserve writing space. The navigation rail and question header share one folded-note mark. Leave the week picker off both platforms’ sharing reviews so the preview always matches the reviewed week.
 
 ## Review examples
 

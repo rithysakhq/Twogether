@@ -75,6 +75,7 @@ final class LetterStore {
         guard !booted else { return }
         booted = true
         defer { starting = false }
+        guard LetterService.enabled else { return }
         do {
             guard let saved = try vault.read(Session.self, "session") else { return }
             session = saved
@@ -240,6 +241,9 @@ final class LetterStore {
     }
 
     func edit(_ text: String) {
+        #if os(iOS) && DEBUG && targetEnvironment(simulator)
+        if draft.isEmpty && !text.isEmpty { FrameGauge.shared.begin(.edit) }
+        #endif
         draft = text
         pending = false
         saving?.cancel()
@@ -342,6 +346,9 @@ final class LetterStore {
 
     func loadHistory(more: Bool = false) async {
         guard let session, let pair = snapshot?.pair else { return }
+        #if os(iOS) && DEBUG && targetEnvironment(simulator)
+        FrameGauge.shared.begin(.history)
+        #endif
         searchID += 1
         let stamp = searchID
         loadingPage = true

@@ -76,6 +76,14 @@ class LocalPairTest {
                 assertFailsWith<ServiceFailure> { api.audio(guest, key.pair, memory, false) }
             }
             assertEquals(1, api.snapshot(me).pair?.streak)
+            if (System.getenv("TW_SIMULATOR_PAIR") == "1") {
+                assertNull(state.pair?.visit)
+                if (turn == 1) {
+                    val update = api.snapshot(me, Operation.Visit,
+                        mapOf("pair" to key.pair, "expected" to "", "visit" to key.day))
+                    assertEquals(key.day, update.pair?.visit)
+                }
+            }
             write("checked-" + turn)
             waitFor("ended-" + turn)
             assertFailsWith<ServiceFailure> { api.page(me, args) }.also { assertEquals("pair_changed", it.code) }

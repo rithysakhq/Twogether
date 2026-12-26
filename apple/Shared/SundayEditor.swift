@@ -28,6 +28,7 @@ struct SundayInvitation: View {
 }
 
 struct SundayEditor: View {
+    @Environment(\.dynamicTypeSize) private var size
     @Bindable var store: LetterStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -41,14 +42,23 @@ struct SundayEditor: View {
     @State private var discard = false
     @State private var warning: String?
     private let limit = 24_000
+    private var dockReview: Bool {
+        #if os(iOS)
+        !typing && !size.isAccessibilitySize
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         NavigationStack {
             PageLayout(spacing: 16, top: 16) {
-                Picker("Choose a week", selection: $week) {
-                    Text("Last week").tag("previous")
-                    Text("This week").tag("this")
-                }.pickerStyle(.segmented).disabled(checking)
+                if !review {
+                    Picker("Choose a week", selection: $week) {
+                        Text("Last week").tag("previous")
+                        Text("This week").tag("this")
+                    }.pickerStyle(.segmented).disabled(checking)
+                }
                 if loading {
                     ProgressView("Gathering your favourite days…")
                 } else if let page, let snapshot = store.snapshot, let pair = snapshot.pair,
@@ -68,6 +78,16 @@ struct SundayEditor: View {
                 }
             }
             .id(review)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if dockReview, !loading, !review, let page, !page.entries.isEmpty,
+                   page.pairId == store.snapshot?.pair?.id, page.author == store.snapshot?.me.id {
+                    reviewButton(page)
+                        .frame(maxWidth: 620)
+                        .padding(.horizontal, Paper.gutter).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(Paper.page, ignoresSafeAreaEdges: [])
+                }
+            }
             .navigationTitle("Our Sunday Letter").compactTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -96,12 +116,17 @@ struct SundayEditor: View {
         )) { Button("OK") { warning = nil } } message: { Text(warning ?? "") }
     }
 
+    private func reviewButton(_ page: SundayLetter) -> some View {
+        Primary("Review for sharing", busy: checking) { Task { await check(page) } }
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     @ViewBuilder private func editor(_ page: SundayLetter, original: String) -> some View {
         if review {
             Label("Review before sharing", systemImage: "hand.raised").font(.headline)
-            Text(verbatim: draft).font(.system(.body, design: .serif)).lineSpacing(5)
+            Text(verbatim: draft).font(size.readingLetter).lineSpacing(5)
                 .fixedSize(horizontal: false, vertical: true).stationery()
-            Text("Only the text above will leave Twogether. Sharing makes a copy you can’t take back. Choose a recipient you trust.")
+            Text("Sharing sends a copy of this text that you can’t take back. Choose someone you trust.")
                 .foregroundStyle(Paper.muted)
             ShareLink(item: draft) {
                 Label("Open share sheet", systemImage: "square.and.arrow.up")
@@ -112,9 +137,9 @@ struct SundayEditor: View {
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("A letter in your words").font(Paper.title)
+                    Text("Your draft").font(.headline)
                     Spacer()
-                    NotesMark(size: 46)
+                    NotesMark(size: 32)
                 }
                 TextField("Write your letter", text: Binding(get: { draft }, set: { value in
                     guard value.unicodeScalars.count <= limit else {
@@ -125,15 +150,14 @@ struct SundayEditor: View {
                     store.editLetter(page, text: draft == original ? nil : draft)
                 }), axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(.body, design: .serif)).lineSpacing(2)
+                .font(size.readingLetter).lineSpacing(2)
                 .lineLimit(7...18)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .accessibilityLabel("Letter text").accessibilityIdentifier("sunday-text")
                 .focused($typing).disabled(checking)
             }.stationery()
-            Hint("Your edits stay on this device. We keep up to 12 edited letters until you sign out, unpair or change the week’s favourites.", symbol: "lock")
-            Primary("Review for sharing", busy: checking) { Task { await check(page) } }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Hint("Up to 12 drafts stay here until you sign out or unpair. Changing this week’s favourites resets its draft.", symbol: "lock")
+            if !dockReview { reviewButton(page) }
             if draft != original {
                 QuietButton("Start over") { discard = true }
                     .disabled(checking)

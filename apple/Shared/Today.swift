@@ -4,12 +4,13 @@ import TwogetherKit
 struct Today: View {
     @Bindable var store: LetterStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var size
     @FocusState private var writing: Bool
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var compact: Bool { verticalSizeClass == .compact }
-    private var pinSend: Bool { horizontalSizeClass == .compact && !compact && !writing }
+    private var pinSend: Bool { writing || (horizontalSizeClass == .compact && !compact && !size.isAccessibilitySize) }
     #else
     private let compact = false
     private let pinSend = false
@@ -21,32 +22,55 @@ struct Today: View {
                 if !writing && !compact {
                     heading(day, pair: pair)
                 }
-                Text(day.question).font(writing ? .system(.title3, design: .serif, weight: .semibold) : compact ? Paper.title : Paper.question)
+                Text(day.question).font(writing ? .system(.title3, design: .serif, weight: .semibold) : compact ? Paper.title : size.readingQuestion)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 bodyForDay(day, pair: pair)
                 if !writing, let reset = day.resetTime {
-                    Hint("Next question \(reset.formatted(date: .abbreviated, time: .shortened)) here. Midnight in \(pair.zone.split(separator: "/").last.map(String.init)?.replacingOccurrences(of: "_", with: " ") ?? pair.zone).", symbol: "clock")
+                    let city = pair.zone.split(separator: "/").last.map(String.init)?.replacingOccurrences(of: "_", with: " ") ?? pair.zone
+                    let local = reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+                    let place = TimeZone.autoupdatingCurrent.identifier == pair.zone
+                        ? " · \(city)" : " here · midnight in \(city)"
+                    Hint("Next question \(local)\(place)", symbol: "clock")
                 }
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: store.snapshot?.today?.state)
         .refreshable { await store.refresh() }
         #if os(iOS)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if pinSend && store.snapshot?.today?.state == .open && !store.sound.isRecording {
-                submission
-                    .padding(.horizontal, Paper.gutter).padding(.vertical, 8)
-                    .background(Paper.page, ignoresSafeAreaEdges: [])
+        #if DEBUG && targetEnvironment(simulator)
+        .onAppear { if store.snapshot?.today?.state == .open { FrameGauge.shared.observed(.ready) } }
+        .onChange(of: store.draft.isEmpty) { _, empty in
+            if !empty { FrameGauge.shared.observed(.edit) }
+        }
+        .onChange(of: store.pending || store.busy) { _, submitting in
+            if submitting { FrameGauge.shared.observed(.feedback) }
+        }
+        .onChange(of: store.snapshot?.today?.state) { _, state in
+            if state == .revealed {
+                FrameGauge.shared.observed(.feedback)
+                FrameGauge.shared.observed(.reveal)
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Button("Done") { writing = false }
-                Spacer()
-                Button("Send", systemImage: "paperplane") { send() }
-                    .labelStyle(.titleAndIcon)
-                    .disabled(!store.readyToSend)
+        #endif
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if pinSend && store.snapshot?.today?.state == .open && !store.sound.isRecording {
+                HStack(spacing: 16) {
+                    if writing {
+                        Button("Done") { writing = false }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityHint("Close the keyboard and keep your draft")
+                        Primary("Send", symbol: "paperplane", busy: store.busy) { send() }
+                            .disabled(!store.readyToSend)
+                            .keyboardShortcut(.return, modifiers: .command)
+                    } else {
+                        submission
+                    }
+                }
+                .frame(maxWidth: 620)
+                .padding(.horizontal, Paper.gutter).padding(.vertical, writing ? 4 : 8)
+                .frame(maxWidth: .infinity)
+                .background(Paper.page, ignoresSafeAreaEdges: [])
             }
         }
         #endif
@@ -59,7 +83,7 @@ struct Today: View {
                 Text(day.dateLabel()).font(.subheadline).foregroundStyle(Paper.muted)
             }
             Spacer()
-            NotesMark(size: 56)
+            if !size.isAccessibilitySize { NotesMark(size: 56) }
         }
     }
 
@@ -83,6 +107,9 @@ struct Today: View {
     }
 
     private func send() {
+        #if os(iOS) && DEBUG && targetEnvironment(simulator)
+        FrameGauge.shared.begin(.feedback)
+        #endif
         writing = false
         Task { await store.submit() }
     }
@@ -91,14 +118,17 @@ struct Today: View {
     private func composer(_ day: Day) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("Write your note…", text: Binding(get: { store.draft }, set: store.edit), prompt: Text("Write your note…").foregroundStyle(Paper.muted), axis: .vertical)
-                .lineLimit(3...10).textFieldStyle(.plain).font(.body)
+                .lineLimit(3...10).textFieldStyle(.plain).font(size.readingBody)
                 .accessibilityLabel("Your answer").accessibilityIdentifier("composer").focused($writing)
                 .disabled(store.busy)
             Divider()
-            HStack {
+            let layout = size.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Label(store.pending ? "Pending" : store.draft.isEmpty ? "Private until you both answer" : "Private draft",
                       systemImage: store.pending ? "clock" : "lock")
-                Spacer()
+                if !size.isAccessibilitySize { Spacer(minLength: 0) }
                 Text("\(store.draft.unicodeScalars.count) / 1,500")
                     .monospacedDigit().foregroundStyle(store.validLength ? Paper.muted : Paper.danger)
             }
@@ -109,7 +139,7 @@ struct Today: View {
                 .onChange(of: store.sound.isRecording) { _, active in if active { writing = false } }
         }
         if !pinSend && !store.sound.isRecording { submission }
-        if !writing && !store.sound.isRecording { skipControls(day) }
+        if !writing && !store.pending && !store.sound.isRecording { skipControls(day) }
     }
 
     private var submission: some View {
@@ -134,28 +164,41 @@ struct Today: View {
 }
 
 struct Revealed: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @State private var wide = false
     let day: Day
     let partner: String
     @Bindable var store: LetterStore
     var body: some View {
         if day.unlocked, let mine = day.mine, let theirs = day.theirs {
-            Note(author: partner, bodyText: theirs.text, theirs: true, reaction: theirs.reaction)
-            if theirs.voice && LetterService.enabled {
-                PlayVoice(store: store, id: day.id + ".theirs", label: "Play " + partner + "’s voice note") {
-                    await store.listen(day, mine: false)
-                }
+            let layout = wide && size < .xxLarge
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            layout {
+                reply(theirs, mine: false)
+                reply(mine, mine: true)
             }
-            Note(author: "You", bodyText: mine.text, reaction: mine.reaction)
-            if mine.voice && LetterService.enabled {
-                PlayVoice(store: store, id: day.id + ".mine", label: "Play your voice note") {
-                    await store.listen(day, mine: true)
-                }
-            }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 560 } action: { wide = $0 }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { actions }
                 VStack(alignment: .leading, spacing: 4) { actions }
             }
         }
+    }
+
+    private func reply(_ value: Day.Reply, mine: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Note(author: mine ? "You" : partner, bodyText: value.text,
+                 theirs: !mine, reaction: value.reaction, voice: value.voice && value.text.isEmpty)
+            if value.voice && LetterService.enabled {
+                PlayVoice(store: store, id: day.id + (mine ? ".mine" : ".theirs"),
+                          label: mine ? "Play your voice note" : "Play " + partner + "’s voice note") {
+                    await store.listen(day, mine: mine)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var actions: some View {

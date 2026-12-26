@@ -61,9 +61,52 @@ final class LocalPairJourney: XCTestCase {
     }
 
     private func launch(_ dark: Bool = false, large: Bool = false) {
+        app.launchEnvironment["TZ"] = "Australia/Brisbane"
         app.launchArguments = ["-appearance", dark ? "Dark" : "Light"]
         if large { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] }
         app.launch()
+    }
+
+    func testMeasuredHistory() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["TW_MEASURE"] == "1",
+                          "Requires the isolated timing driver")
+        continueAfterFailure = false
+        try FileManager.default.createDirectory(at: pipe, withIntermediateDirectories: true)
+        try marker("active")
+        launch()
+        tap("I already have an account")
+        fill(app.textFields["Email"], with: "fern@example.test")
+        tap("Send code")
+        let token = try await read("verification")
+        fill(app.secureTextFields["Email code"], with: token)
+        tap("Continue")
+        let compose = app.descendants(matching: .any)["composer"].firstMatch
+        XCTAssertTrue(compose.waitForExistence(timeout: 12))
+        for round in 1...4 {
+            app.terminate()
+            _ = try await read("ready-\(round)")
+            app.launchEnvironment["TW_MEASURE_PASS"] = String(round)
+            launch()
+            XCTAssertTrue(compose.waitForExistence(timeout: 12))
+            XCTAssertFalse(text("I kept the last postcard").exists)
+            fill(compose, with: "The morning ferry")
+            tap(app.buttons["Send"].exists ? "Send" : "Send my note")
+            XCTAssertTrue(text("I kept the last postcard").waitForExistence(timeout: 12))
+            tab("Memories")
+            // The first older ferry card moves down one row after every pass.
+            // A LazyVStack cannot promise it exists before the first scroll.
+            XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(text("The morning ferry").waitForExistence(timeout: 12))
+            for _ in 0..<3 { app.swipeUp(velocity: .slow) }
+            app.swipeDown(velocity: .slow)
+            tab("Today")
+            XCTAssertTrue(text("I kept the last postcard").waitForExistence(timeout: 8))
+            try marker("completed-\(round)")
+            _ = try await read("counts-\(round)")
+        }
+        tab("Us")
+        tap("Sign out")
+        XCTAssertTrue(app.buttons["Show me how"].waitForExistence(timeout: 12))
     }
 
     func testTwoWayLetters() async throws {
@@ -136,6 +179,8 @@ final class LocalPairJourney: XCTestCase {
                 XCTAssertTrue(compose.waitForExistence(timeout: 8))
             }
             fill(compose, with: "A warm loaf on the walk home")
+            XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Send my note"].exists)
             if turn == 1 {
                 try capture("typing")
                 app.terminate()

@@ -2,6 +2,7 @@ import SwiftUI
 import TwogetherKit
 
 struct Memories: View {
+    @Environment(\.dynamicTypeSize) private var size
     @Bindable var store: LetterStore
 
     var body: some View {
@@ -25,7 +26,7 @@ struct Memories: View {
                         VStack(alignment: .leading, spacing: 16) {
                             Divider()
                             Eyebrow(day.dateLabel(history: true))
-                            Text(day.question).font(.system(.title2, design: .serif, weight: .semibold))
+                            Text(day.question).font(size >= .xxLarge ? size.readingQuestion : .system(.title2, design: .serif, weight: .semibold))
                             Revealed(day: day, partner: pair.partner, store: store)
                         }
                     }
@@ -48,6 +49,13 @@ struct Memories: View {
             await store.loadHistory()
         }
         .refreshable { await store.loadHistory() }
+        #if os(iOS) && DEBUG && targetEnvironment(simulator)
+        .onChange(of: store.memories.count) { _, count in
+            if count > 0 { FrameGauge.shared.observed(.history) }
+        }
+        .onScrollPhaseChange { _, next in FrameGauge.shared.scroll(next.isScrolling) }
+        .onDisappear { FrameGauge.shared.finish() }
+        #endif
     }
 }
 
@@ -77,6 +85,7 @@ struct Us: View {
                     ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
                 }
                 .pickerStyle(.segmented)
+                ReadingPreference()
                 Divider()
                 Label("Local demo", systemImage: "desktopcomputer").font(.headline)
                 Text("Only synthetic notes belong here. This service forgets them when it shuts down.")
