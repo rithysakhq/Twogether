@@ -252,8 +252,11 @@ final class LocalPairJourney: XCTestCase {
             }
             tap("Review for sharing")
             XCTAssertTrue(app.buttons["Open share sheet"].waitForExistence(timeout: 8))
+            let edit = app.buttons["Back to editing"].firstMatch
+            XCTAssertTrue(edit.waitForExistence(timeout: 6))
+            XCTAssertTrue(edit.isHittable, "Editing must be reachable without scrolling past the letter")
             try capture("review-\(turn)")
-            tap("Back to editing")
+            edit.tap()
             tap("letter-done")
             tab("Us")
             try capture("us-\(turn)")

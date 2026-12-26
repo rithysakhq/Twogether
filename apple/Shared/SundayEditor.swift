@@ -94,6 +94,12 @@ struct SundayEditor: View {
                     Button("Done") { dismiss() }.accessibilityIdentifier("letter-done")
                 }
                 #if os(iOS)
+                if review {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Edit") { review = false }
+                            .accessibilityLabel("Back to editing")
+                    }
+                }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Finish editing") { typing = false }
@@ -133,7 +139,9 @@ struct SundayEditor: View {
                     .font(.headline).foregroundStyle(Paper.onBerry)
                     .frame(maxWidth: .infinity, minHeight: 32)
             }.actionStyle()
+            #if os(macOS)
             QuietButton("Back to editing") { review = false }
+            #endif
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
