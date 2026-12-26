@@ -40,3 +40,15 @@ This test still needs a Windows runtime pass. It does not operate the system mic
 The WPF project targets Windows 10 build 19041 APIs on .NET 10 for the [Windows Runtime media player](https://learn.microsoft.com/en-us/uwp/api/windows.media.playback.mediaplayer). Use a supported Windows system with Media Foundation and AAC decoding. For each tap the app verifies a revealed day, requests the authenticated clip and passes the bytes to a [media source in memory](https://learn.microsoft.com/en-us/uwp/api/windows.media.core.mediasource.createfromstream). Deactivation, navigation, completion and Stop release the stream. In the local build, Record starts an audio-only [MediaCapture stream](https://learn.microsoft.com/en-us/uwp/api/windows.media.capture.mediacapture.startrecordtostreamasync?view=winrt-28000) using an [M4A encoding profile](https://learn.microsoft.com/en-us/uwp/api/windows.media.mediaproperties.mediaencodingprofile.createm4a?view=winrt-28000). Stop within 45 seconds, preview or discard, and send once ready. Completed clips belong to the current encrypted draft. Leaving the window cancels active recording. Text remains available if Windows denies microphone access. Check capture, cancellation, privacy settings, the encoder, playback and DPAPI in a real Windows session.
 
 Our Sunday Letter opens from Memories. Edit the current or previous week, review the text, then explicitly save a separate plaintext copy to a new private file if desired. Windows protects up to two recent edits using current-user DPAPI. Reopening requires a fresh match on the account, relationship, week and favourite dates. Restore original discards an edit after confirmation. Signing out or leaving a pair clears these edits. JSON exports contain only account data, questions, dates, own text and voice indicators. Neither export includes recordings.
+
+## Pair the two desktop services
+
+With Node 24, .NET 10 and Python 3.10+ on the same host, install the development server dependencies and run from the repository root.
+
+```sh
+(cd backend && npm ci --ignore-scripts)
+dotnet build windows/Tests/Tests.csproj --configuration Debug
+node tools/check-desktop.mjs --exchange
+```
+
+The two clients use their own sign-in, invitation, answer and history requests. Each initiates one pairing with its own time zone and sends first once. The test checks the locked response, weekly favourites, search, denial of third-party access, and revocation after unpairing. It exchanges synthetic container bytes to check audio authorization and direction. It does not open windows, record audio, decode a clip or exercise the operating system credential stores.

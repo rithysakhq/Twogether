@@ -81,6 +81,12 @@ async Task<Session> Register(string name)
     return account;
 }
 
+if (args.Contains("--exchange"))
+{
+    await DesktopExchange.Run(api, mailbox, await Register("Poppy"), await Register("Coral"));
+    return;
+}
+
 var first = await Register("Willow");
 var second = await Register("Ivy");
 var stranger = await Register("Poplar");
