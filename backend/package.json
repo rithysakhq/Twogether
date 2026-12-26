@@ -8,6 +8,7 @@
     "types": "node local/catalog.mjs",
     "measure": "node performance.mjs",
     "start": "node local/server.mjs",
+    "demo": "node local/demo.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "inbox": "node local/inbox.mjs"
   },

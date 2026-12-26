@@ -12,6 +12,8 @@ A new disposable PostgreSQL 17 cluster starts on a random loopback port. The HTT
 
 Use two different synthetic addresses such as `may@example.test` and `sam@example.test`. Request an email code on the client, then read it in a second private terminal with `npm run inbox -- may@example.test`. The single-use code expires in ten minutes. Changing devices uses the same email flow. A third address starts unrelated. This is a disposable development environment, never a public server. Do not use personal content.
 
+For an interactive one-app walkthrough use `npm run demo` instead of `npm start`. This starts its own server and private mailbox. The [terminal companion](local/companion.mjs) signs in as a synthetic second account through the same HTTP routes and can only send for a question it has already displayed. It never reads tables. Keep this terminal private because it displays short-lived test codes. Piped output is refused. [Follow the steps in the main README](../README.md#try-a-reveal-with-one-app-open).
+
 ## Contract v1
 
 The local gateway stands in for GoTrue and PostgREST. It implements the OTP, email verification and logout routes under `/auth/v1`. Verification returns an opaque bearer token. The gateway authenticates it and sets the transaction-local subject before switching to the PostgreSQL authenticated role. Only POST to `/rest/v1/rpc/together_v1` is accepted for data. Send a JSON object containing `op` and `arg`. Failures have an `error` code. No table or media route is exposed.

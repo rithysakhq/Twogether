@@ -4,6 +4,10 @@ One question each day. Write a note or record a short answer while your partner 
 
 **Local development only.** Use fictional names and `example.test` addresses. No hosted account, payment, production push, app store or live data is needed. There is no production endpoint in the apps. This version is unsuitable for private conversations until the [cutover and privacy checks](docs/transition.md) pass on a separate, reviewed installation.
 
+## Try a reveal with one app open
+
+In a private terminal run `cd backend`, `npm ci --ignore-scripts` and `npm run demo`. This starts a disposable server and a second fictional account named Mika. Open one Debug client and request a code for `fern@example.test`. Type `mail` in the demo terminal. Enter that one-time code in the client, give yourself a first name and use Mika’s invitation. Type `today` in the terminal, then send a note in the app. You should see **Sent and sealed**. In the same terminal type `reply` followed by a fictional answer. Revisit the two notes in Memories. Sign out and type `quit` to discard the demo. No code is hardcoded and both accounts use the ordinary login and pairing routes.
+
 ## Try it with two people on one computer
 
 Use Node 24 and a non-root terminal. On macOS the simplest combination is the native Mac app alongside an iOS simulator.

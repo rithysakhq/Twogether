@@ -44,3 +44,16 @@ test("stopping a local demo closes idle clients and erases pending mail", {
     await rm(folder, { recursive: true, force: true })
   }
 })
+
+test("interactive demo refuses redirected credentials before starting", { timeout: 6500 }, async () => {
+  const child = spawn(process.execPath, ["local/demo.mjs"], {
+    cwd: new URL("../", import.meta.url), stdio: ["ignore", "pipe", "pipe"], timeout: 5000,
+  })
+  const done = once(child, "exit")
+  let text = ""
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => { text += chunk })
+  const [code] = await done
+  assert.equal(code, 1)
+  assert.match(text, /private interactive terminal/)
+  assert.doesNotMatch(text, /[0-9]{6}|@example\.test/i)
+})

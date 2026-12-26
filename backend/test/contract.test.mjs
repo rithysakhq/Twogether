@@ -118,3 +118,27 @@ test("an offline send can be retried once without duplicate history or premature
   await b.call("answer", { ...key, text:"A quiet cup of tea" })
   assert.equal((await a.call("history",key)).memories.length,1)
 })
+
+test("terminal companion observes the sealed protocol and cannot answer after unpair", async () => {
+  const { companion } = await import("../local/companion.mjs")
+  await assert.rejects(companion({ origin: "https://example.test" }))
+  const second = await companion(service)
+  try {
+    const fern = await signIn("Lark")
+    assert.deepEqual(await second.status(), { phase: "unpaired" })
+    const joined = await fern.call("join", { code: second.invite })
+    const pair = joined.pair.id
+    const args = { pair, day: joined.today.id, prompt: joined.today.prompt }
+    await assert.rejects(second.answer("No question yet"))
+    assert.equal((await fern.call("answer", { ...args, text: "Honey on toast" })).today.state, "waiting")
+    assert.deepEqual(await second.status(), { phase: "open", question: joined.today.question })
+    assert.deepEqual(await second.answer("The smell of mint"), { phase: "revealed" })
+    assert.equal((await fern.call("state")).today.theirs.text, "The smell of mint")
+    assert.equal((await fern.call("history", { pair })).memories.length, 1)
+    await assert.rejects(second.answer("Another answer"))
+    await fern.call("unpair", { pair, confirm: fern.id })
+    assert.deepEqual(await second.status(), { phase: "unpaired" })
+    await assert.rejects(second.answer("Too late"))
+    await fern.logout()
+  } finally { await second.close() }
+})
