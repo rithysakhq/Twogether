@@ -182,6 +182,25 @@ final class LocalPairJourney: XCTestCase {
             tab("Memories")
             XCTAssertTrue(text("rosemary").waitForExistence(timeout: 12))
             try capture("memories-\(turn)")
+            tap("Our Sunday Letter")
+            let weekly = app.descendants(matching: .any)["sunday-text"].firstMatch
+            XCTAssertTrue(weekly.waitForExistence(timeout: 8))
+            XCTAssertTrue((weekly.value as? String)?.contains("warm loaf") == true)
+            XCTAssertFalse((weekly.value as? String)?.contains("rosemary") == true)
+            try capture("sunday-\(turn)")
+            if turn == 1 {
+                fill(weekly, with: "For our Sunday walk.\n\n")
+                if app.buttons["Finish editing"].exists { tap("Finish editing") }
+                tap("letter-done")
+                tap("Our Sunday Letter")
+                XCTAssertTrue(weekly.waitForExistence(timeout: 8))
+                XCTAssertTrue((weekly.value as? String)?.contains("Sunday walk") == true)
+            }
+            tap("Review for sharing")
+            XCTAssertTrue(app.buttons["Open share sheet"].waitForExistence(timeout: 8))
+            try capture("review-\(turn)")
+            tap("Back to editing")
+            tap("letter-done")
             tab("Us")
             try capture("us-\(turn)")
             _ = try await read("checked-\(turn)")

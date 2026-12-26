@@ -15,7 +15,7 @@ import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
 
 @Composable
-fun Memories(model: LetterViewModel, state: LetterState) {
+fun Memories(model: LetterViewModel, state: LetterState, sunday: () -> Unit) {
     val pair = state.snapshot?.pair ?: return
     var query by remember { mutableStateOf(state.search) }
     var favourites by remember { mutableStateOf(state.favouritesOnly) }
@@ -30,6 +30,7 @@ fun Memories(model: LetterViewModel, state: LetterState) {
                 Kicker("Our letters")
                 Text("Memories", style = MaterialTheme.typography.headlineLarge)
             }
+            item { SundayInvitation(sunday) }
             item {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
                     label = { Text("Search questions and notes") }, singleLine = true)

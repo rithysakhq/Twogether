@@ -25,6 +25,7 @@ interface Vault {
     val open: Snapshot?,
     val invite: Invitation?,
     val draft: PrivateDraft?,
+    val weekly: List<SundayDraft> = emptyList(),
 )
 
 data class LetterState(
@@ -62,6 +63,8 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
     private var searchVersion = 0L
     private var draftJob: Job? = null
     private val vaultLock = Mutex()
+    private var weekly = emptyList<SundayDraft>()
+    private var savingWeekly: Job? = null
     private var refreshing = false
     private var started = false
 
@@ -71,7 +74,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         val current = session ?: return null
         val open = view.snapshot?.takeIf { it.today?.state == Phase.Open && it.me.id == current.user.id }
         val draft = open?.key?.let { PrivateDraft(it, view.draft, view.pending, view.voice) }
-        return Wire.format.encodeToString(LocalState(current, open, view.invitation, draft))
+        return Wire.format.encodeToString(LocalState(current, open, view.invitation, draft, weekly))
     }
 
     suspend fun persist() {
@@ -87,6 +90,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
             val local = vault.read()?.let { Wire.format.decodeFromString<LocalState>(it) }
             if (local != null) {
                 session = local.session
+                weekly = local.weekly.filter { it.key.author == local.session.user.id }
                 val open = local.open?.validated(local.session)?.takeIf { it.today?.state == Phase.Open }
                 val draft = local.draft?.takeIf { it.key == open?.key }
                 set { it.copy(step = if (open == null) Step.Email else Step.Home,
@@ -145,6 +149,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         val changed = value != view.snapshot || offer != view.invitation
         if (!keep) draftJob?.cancel()
         if (pairChanged) searchVersion++
+        weekly = weekly.filter { it.key.author == value.me.id && it.key.pairId == value.pair?.id }
         val step = when {
             value.me.name.isEmpty() -> Step.Name
             value.pair == null -> Step.Pair
@@ -310,9 +315,47 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         revision++
         searchVersion++
         draftJob?.cancel()
+        savingWeekly?.cancel()
+        weekly = emptyList()
         session = null
         set { LetterState(starting = false) }
         persist()
+    }
+
+    suspend fun sunday(week: String): SundayLetter? {
+        val current = session ?: return null
+        val pair = view.snapshot?.pair?.id ?: return null
+        return try {
+            val page = api.sunday(current, pair, week)
+            if (current != session || pair != view.snapshot?.pair?.id) return null
+            val retained = weekly.filter { it.key.ending != page.ending || it.key == page.key }
+            if (retained.size != weekly.size) {
+                weekly = retained
+                persist()
+            }
+            page.takeIf { current == session && pair == view.snapshot?.pair?.id }
+        } catch (error: CancellationException) { throw error }
+        catch (error: Exception) {
+            if (current == session) {
+                fail(error)
+                if ((error as? ServiceFailure)?.code == "pair_changed") refresh()
+            }
+            null
+        }
+    }
+
+    fun savedLetter(page: SundayLetter): String? {
+        if (session?.user?.id != page.author || view.snapshot?.pair?.id != page.pairId) return null
+        return weekly.firstOrNull { it.key == page.key }?.text
+    }
+
+    fun editLetter(page: SundayLetter, text: String?) {
+        if (session?.user?.id != page.author || view.snapshot?.pair?.id != page.pairId ||
+            page.entries.isEmpty()) return
+        val saved = text?.let { listOf(SundayDraft(page.key, it)) }.orEmpty()
+        weekly = (saved + weekly.filter { it.key.ending != page.ending }).take(12)
+        savingWeekly?.cancel()
+        savingWeekly = scope.launch { delay(240); persist() }
     }
 
     suspend fun personalExport(owner: String, pair: String?): ByteArray? {

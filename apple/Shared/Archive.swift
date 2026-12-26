@@ -8,6 +8,7 @@ struct Memories: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 Text("Memories").font(Paper.question)
+                SundayInvitation(store: store)
                 Toggle("Favourites only", isOn: $store.favouritesOnly)
                     .toggleStyle(.switch).frame(minHeight: 44)
                 if store.memories.isEmpty && !store.loadingPage {

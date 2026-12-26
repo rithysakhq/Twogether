@@ -10,6 +10,7 @@
 		0158D29DED8A538258E49B74 /* LetterStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F53FC673862243FF9FF7F19 /* LetterStore.swift */; };
 		04EA3148B4CA173FEA8F5941 /* JourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012DDCDDF8F53CA01E81D491 /* JourneyTests.swift */; };
 		06150DFE4355B6C6A6AE96E9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4640975F23A625A78FBA01E0 /* RootView.swift */; };
+		061DBF73229EEC462F952EA3 /* SundayEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB725B84020AAFA87562A684 /* SundayEditor.swift */; };
 		072DAE6C7A9B6AC8691B659B /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D82949A70AA8639CC9E17EDB /* Colors.xcassets */; };
 		07E8AF70B3EA9A3D5D184EB5 /* PrivateVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A28250AEAD4C096C6A642C6 /* PrivateVault.swift */; };
 		0805EAFE3B5D90DD51D49FCC /* TwogetherApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290304B372CFECF52CE2EDC1 /* TwogetherApp.swift */; };
@@ -44,6 +45,7 @@
 		B580B52BEEA0A6E8315FB240 /* PrivateVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A28250AEAD4C096C6A642C6 /* PrivateVault.swift */; };
 		BBB3D193A7A2328F3E571169 /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D82949A70AA8639CC9E17EDB /* Colors.xcassets */; };
 		BC11179A9EE35FCE7EDC1A45 /* NoteSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25235E22860C55397E5B6535 /* NoteSound.swift */; };
+		C444B11CD443A73A301D6547 /* SundayEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB725B84020AAFA87562A684 /* SundayEditor.swift */; };
 		C489164E264F6875EF1C67C6 /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D82949A70AA8639CC9E17EDB /* Colors.xcassets */; };
 		C5C64CC8C30E5B06685C9854 /* AccountTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2661940B855EA20348F7A9C /* AccountTools.swift */; };
 		C6C553B2E1BFB98ED38A81BC /* Archive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58CF870F3BC38EB0D54E24BF /* Archive.swift */; };
@@ -54,6 +56,7 @@
 		D67344CE71D09DC022984060 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3171B23544E2B290075FCFF2 /* Pairing.swift */; };
 		D7B586CE313DC361D53A184D /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B1397AD6B9564F9860FF9C4 /* Palette.swift */; };
 		E0198D62DD85E45A02E29376 /* Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7DD33E1607569CC1A37EDDA3 /* Icons.xcassets */; };
+		E9AC14C993D2A11A510ABD0A /* SundayEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB725B84020AAFA87562A684 /* SundayEditor.swift */; };
 		EF181892469216B6D55FF312 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4640975F23A625A78FBA01E0 /* RootView.swift */; };
 		F1FCEB1C57684A3E8BFB0ABF /* TwogetherKit in Frameworks */ = {isa = PBXBuildFile; productRef = 3C3E4D49BED8E7ED14322296 /* TwogetherKit */; };
 		F2242952871A3052A9739228 /* AccountTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2661940B855EA20348F7A9C /* AccountTools.swift */; };
@@ -98,6 +101,7 @@
 		AC3F50EECB97DBC9D8BD0B97 /* VoiceControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControls.swift; sourceTree = "<group>"; };
 		C37BAAA8040E41464D9FADF7 /* TwogetherKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TwogetherKit; path = TwogetherKit; sourceTree = SOURCE_ROOT; };
 		C74DD010CD8B046AF76F8572 /* Stationery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stationery.swift; sourceTree = "<group>"; };
+		CB725B84020AAFA87562A684 /* SundayEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SundayEditor.swift; sourceTree = "<group>"; };
 		D82949A70AA8639CC9E17EDB /* Colors.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Colors.xcassets; sourceTree = "<group>"; };
 		FB32DA63E6F09EC18EF44719 /* TwogetherMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TwogetherMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FBBE07097C37BC932770042E /* TwogetherTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TwogetherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -212,6 +216,7 @@
 				8A28250AEAD4C096C6A642C6 /* PrivateVault.swift */,
 				4640975F23A625A78FBA01E0 /* RootView.swift */,
 				C74DD010CD8B046AF76F8572 /* Stationery.swift */,
+				CB725B84020AAFA87562A684 /* SundayEditor.swift */,
 				26200B849F0C048D15E65767 /* Today.swift */,
 				AC3F50EECB97DBC9D8BD0B97 /* VoiceControls.swift */,
 			);
@@ -480,6 +485,7 @@
 				07E8AF70B3EA9A3D5D184EB5 /* PrivateVault.swift in Sources */,
 				EF181892469216B6D55FF312 /* RootView.swift in Sources */,
 				6682131D01B04D12C4CB0BCF /* Stationery.swift in Sources */,
+				E9AC14C993D2A11A510ABD0A /* SundayEditor.swift in Sources */,
 				F986B831E9B318F9EA799F2D /* Today.swift in Sources */,
 				0805EAFE3B5D90DD51D49FCC /* TwogetherApp.swift in Sources */,
 				8D4558C5AF0229AFC764C598 /* VoiceControls.swift in Sources */,
@@ -501,6 +507,7 @@
 				B41BF65BDBEA1762D6EEBDA5 /* PrivateVault.swift in Sources */,
 				06150DFE4355B6C6A6AE96E9 /* RootView.swift in Sources */,
 				1E7C8FF79251D6F710F84292 /* Stationery.swift in Sources */,
+				061DBF73229EEC462F952EA3 /* SundayEditor.swift in Sources */,
 				A3FBBAD859C2C1D0D2F03EF0 /* Today.swift in Sources */,
 				3A5292B227488C9482C44D71 /* VoiceControls.swift in Sources */,
 			);
@@ -522,6 +529,7 @@
 				B580B52BEEA0A6E8315FB240 /* PrivateVault.swift in Sources */,
 				C740C9639D758510FB232447 /* RootView.swift in Sources */,
 				227C6416B72BAEDB756BD69C /* Stationery.swift in Sources */,
+				C444B11CD443A73A301D6547 /* SundayEditor.swift in Sources */,
 				D1D25F26BFD5BCE59C799D3D /* SyntheticTone.swift in Sources */,
 				555E7AED0BF67337B226E327 /* Today.swift in Sources */,
 				5960A0B165AFC8380FB761DA /* VoiceControls.swift in Sources */,

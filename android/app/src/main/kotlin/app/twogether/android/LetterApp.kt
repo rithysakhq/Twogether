@@ -66,7 +66,7 @@ private fun PairedHome(model: LetterViewModel, state: LetterState) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rail = maxWidth >= 650.dp
         Row(Modifier.fillMaxSize()) {
-            if (rail) {
+            if (rail && selected != "Sunday") {
                 NavigationRail(windowInsets = WindowInsets(0)) {
                     Spacer(Modifier.height(Spacing.gutter))
                     Mark(52)
@@ -81,10 +81,13 @@ private fun PairedHome(model: LetterViewModel, state: LetterState) {
             Column(Modifier.weight(1f)) {
                 NavHost(nav, startDestination = Destination.Today.name, modifier = Modifier.weight(1f)) {
                     composable(Destination.Today.name) { Today(model, state) }
-                    composable(Destination.Memories.name) { Memories(model, state) }
+                    composable(Destination.Memories.name) {
+                        Memories(model, state) { nav.navigate("Sunday") { launchSingleTop = true } }
+                    }
+                    composable("Sunday") { SundayEditor(model, state) { nav.popBackStack() } }
                     composable(Destination.Us.name) { Us(model, state) }
                 }
-                if (!rail && !WindowInsets.isImeVisible) {
+                if (!rail && selected != "Sunday" && !WindowInsets.isImeVisible) {
                     NavigationBar(windowInsets = WindowInsets(0)) {
                         Destination.entries.forEach { item ->
                             NavigationBarItem(selected = selected == item.name, onClick = { open(item) },

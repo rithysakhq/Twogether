@@ -199,6 +199,24 @@ class LocalJourneyTest {
             app.waitUntil(timeoutMillis = 12000) { state().history.singleOrNull()?.favourite == true }
             assertEquals("A warm loaf on the walk home", state().history.single().theirs?.text)
             capture("memories-" + turn)
+            tap("Our Sunday Letter")
+            waitFor("Review for sharing")
+            app.onNodeWithText("rosemary", substring = true).assertExists()
+            app.onNodeWithText("loaf", substring = true).assertDoesNotExist()
+            capture("sunday-" + turn)
+            app.onNode(hasSetTextAction()).performTextReplacement("Dear Fern, our Sunday walk.")
+            tap("Review for sharing")
+            waitFor("Open share sheet")
+            app.onNodeWithText("Dear Fern, our Sunday walk.").assertExists()
+            capture("review-" + turn)
+            tap("Back to editing")
+            tap("Done", scroll = false)
+            tap("Our Sunday Letter")
+            waitFor("Review for sharing")
+            app.onNodeWithText("Dear Fern, our Sunday walk.").assertExists()
+            tap("Last week")
+            waitFor("Which day would you keep?")
+            tap("Done", scroll = false)
             tap("Us", scroll = false)
             waitFor("Edit my name")
             val personal = runBlocking { model.letters.personalExport(me.user.id,key.pair) }
@@ -217,6 +235,7 @@ class LocalJourneyTest {
             waitFor("Create an invitation")
             assertTrue(state().history.isEmpty())
             assertNull(state().snapshot?.today)
+            app.waitUntil(timeoutMillis = 8000) { store.saved?.contains("our Sunday walk") != true }
             write("denied-" + turn)
         }
         tap("Sign out")

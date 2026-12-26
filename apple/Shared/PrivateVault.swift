@@ -3,7 +3,7 @@ import Foundation
 import Security
 import TwogetherKit
 
-/// Only session, sealed draft, pending invitation and a pre-reveal snapshot can persist.
+/// Keep private drafts and session material separate from ordinary preferences.
 /// All keys are scoped to this bundle. No iCloud sync or clear-text defaults.
 struct PrivateVault {
     private let service: String
@@ -81,6 +81,10 @@ extension PrivateVault {
     }
 
     func saveDraft(_ draft: PrivateDraft, for name: String) throws {
+        try seal(draft, for: name)
+    }
+
+    func seal<T: Encodable>(_ draft: T, for name: String) throws {
         do {
             let handle = name + ".sealed"
             let existing = try read(Receipt.self, handle)
@@ -112,14 +116,18 @@ extension PrivateVault {
     }
 
     func readDraft(for name: String) throws -> PrivateDraft? {
+        try unseal(PrivateDraft.self, for: name)
+    }
+
+    func unseal<T: Decodable>(_ type: T.Type, for name: String) throws -> T? {
         do {
             guard let receipt = try read(Receipt.self, name + ".sealed") else {
-                return try read(PrivateDraft.self, name)
+                return try read(type, name)
             }
             let bytes = try Data(contentsOf: drafts.appending(path: receipt.id.uuidString))
             let clear = try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: receipt.key,
                                          authenticating: Data(name.utf8))
-            return try JSONDecoder().decode(PrivateDraft.self, from: clear)
+            return try JSONDecoder().decode(type, from: clear)
         } catch { throw ServiceError("secure_storage") }
     }
 

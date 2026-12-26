@@ -36,6 +36,8 @@ final class LetterStore {
     private var searchID = 0
     private var saving: Task<Void, Never>?
 
+    private var weekly: [SundayDraft] = []
+    private var savingWeekly: Task<Void, Never>?
     var step: Step = .welcome
     var section: Section = .today
     var message: String?
@@ -67,6 +69,7 @@ final class LetterStore {
         do {
             guard let saved = try vault.read(Session.self, "session") else { return }
             session = saved
+            weekly = try vault.unseal([SundayDraft].self, for: key("week")) ?? []
             if let cached = try vault.read(Snapshot.self, key("day")), cached.me.id == saved.user.id,
                cached.today?.state == .open {
                 snapshot = cached
@@ -167,6 +170,11 @@ final class LetterStore {
         }
         offline = false
         snapshot = value
+        let retained = weekly.filter { $0.key.author == value.me.id && $0.key.pairId == value.pair?.id }
+        if retained.count != weekly.count {
+            weekly = retained
+            flushLetters()
+        }
         step = value.me.name.isEmpty ? .profile : .signedIn
         if value.pair != nil {
             if invitation != nil { try vault.remove(key("invite")) }
@@ -319,6 +327,53 @@ final class LetterStore {
         } catch { if searchID == stamp && !Task.isCancelled { report(error) } }
     }
 
+    func sunday(_ week: String) async -> SundayLetter? {
+        guard let session, let pair = snapshot?.pair?.id else { return nil }
+        do {
+            let page = try await api.sunday(pair: pair, week: week, as: session)
+            guard session == self.session, pair == snapshot?.pair?.id, !Task.isCancelled else { return nil }
+            if weekly.contains(where: { $0.key.ending == page.ending && $0.key != page.key }) {
+                weekly.removeAll { $0.key.ending == page.ending }
+                flushLetters()
+            }
+            return page
+        } catch {
+            if session == self.session && !Task.isCancelled {
+                report(error)
+                if (error as? ServiceError)?.code == "pair_changed" { await refresh() }
+            }
+            return nil
+        }
+    }
+
+    func savedLetter(_ page: SundayLetter) -> String? {
+        guard page.author == session?.user.id, page.pairId == snapshot?.pair?.id else { return nil }
+        return weekly.first { $0.key == page.key }?.text
+    }
+
+    func editLetter(_ page: SundayLetter, text: String?) {
+        guard page.author == session?.user.id, page.pairId == snapshot?.pair?.id,
+              !page.entries.isEmpty else { return }
+        weekly.removeAll { $0.key.ending == page.ending }
+        if let text { weekly.insert(SundayDraft(page, text: text), at: 0) }
+        weekly = Array(weekly.prefix(12))
+        savingWeekly?.cancel()
+        savingWeekly = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
+            self?.flushLetters()
+        }
+    }
+
+    func flushLetters() {
+        savingWeekly?.cancel()
+        savingWeekly = nil
+        guard session != nil else { return }
+        do {
+            if weekly.isEmpty { try vault.removeDraft(for: key("week")) }
+            else { try vault.seal(weekly, for: key("week")) }
+        } catch { report(error) }
+    }
+
     func personalExport() async -> Data? {
         guard !busy, let session, session.user.id == snapshot?.me.id else { return nil }
         let pair = snapshot?.pair?.id
@@ -361,6 +416,10 @@ final class LetterStore {
         message = nil
         sound.stop()
         recording = nil
+        savingWeekly?.cancel()
+        weekly = []
+        do { try vault.removeDraft(for: key("week")) }
+        catch { message = ServiceError("secure_storage").localizedDescription }
         do { try vault.removeDraft(for: key("draft")) }
         catch { message = ServiceError("secure_storage").localizedDescription }
         for item in ["session", key("day"), key("invite")] {
