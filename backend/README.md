@@ -51,3 +51,7 @@ Migration four adds a weekly projection to the same history operation. It runs a
 The standalone [Storage rehearsal](../docs/transition.md#optional-storage-policy-rehearsal) is excluded from default migrations. The suite exercises the proposed policy with disposable Storage metadata fixtures. The app itself serves a bounded clip from the private database through the same authenticated reveal check on each playback.
 
 Migration five keeps question IDs fixed across English and Spanish. English is the default when the account has no language field. Search matches the reader’s translated question and both original replies only after reveal. Voice stays unmodified. The next visit is a date in the couple calendar. Load the latest state before editing. Pass the previously observed date as `expected` and an empty string to clear the date. The server validates both memberships, the relationship key and the shared day under the same lock as answering. Unpairing makes the date inaccessible. Re-pairing starts without a plan.
+
+## Rebuild the types
+
+Run `npm run types` in this directory after adding a migration. [The catalog reader](local/catalog.mjs) starts a fresh local cluster and derives [database.types.ts](database.types.ts) from pg_catalog. The public type exposes the authenticated RPC. A separate server-only type maps private rows for schema review. The integration suite compares these declarations with a populated upgrade and fails on a different public RPC surface. No hosted project or Docker daemon is required.

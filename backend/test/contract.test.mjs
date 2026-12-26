@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { mkdtemp, rm } from "node:fs/promises"
+import { catalog } from "../local/catalog.mjs"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
@@ -23,6 +24,11 @@ after(async () => {
   await service?.close()
   await db?.close()
   await rm(folder, { recursive: true, force: true })
+})
+
+test("upgraded database still matches generated server and public RPC types", async () => {
+  const checkedIn = await readFile(new URL("../database.types.ts", import.meta.url), "utf8")
+  assert.equal(await catalog(db.pool), checkedIn)
 })
 
 async function send(path, data, token, headers) {
