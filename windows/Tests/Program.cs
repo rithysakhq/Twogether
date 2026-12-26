@@ -32,6 +32,22 @@ var pair = new Pair("new", "Noor", "UTC", DateTimeOffset.UtcNow, 1);
 var open = new Snapshot(identity, pair, new Day("2026-06-01", "paper-01", "Tea?", DateTimeOffset.UtcNow,
     "open", null, null, false, false, false), null);
 var draft = new Draft(open.Key!, "Mint", false);
+var sample = new byte[24];
+"ftypM4A "u8.CopyTo(sample.AsSpan(4));
+var recording = new VoiceClip(sample, 3);
+var voiceOnly = new Draft(open.Key!, "", true, recording);
+var retry = JsonSerializer.Deserialize<LocalState>(
+    JsonSerializer.Serialize(LocalState.Capture(user, open, null, voiceOnly), Contract.Json), Contract.Json)!;
+Require(retry.Draft!.Pending && retry.Draft.Clip!.Seconds == 3 &&
+        retry.Draft.Arguments()["audio"] == Convert.ToBase64String(sample), "day-bound voice retry");
+Require(LocalState.Capture(user, open with { Pair = pair with { Id = "other" } }, null, voiceOnly).Draft == null,
+        "other pairing cannot retain audio");
+foreach (var bad in new[] { new VoiceClip(new byte[12], 1), new VoiceClip(sample, 0), new VoiceClip(sample, 46),
+                           new VoiceClip(new byte[524289], 2), new VoiceClip(new byte[24], 1) })
+{
+    try { bad.Validate(); throw new Exception("invalid recording accepted"); }
+    catch (ServiceException) { }
+}
 Require(LocalState.Capture(user, open, null, draft).Draft == draft, "own draft persisted");
 Require(LocalState.Capture(user, open, null, draft with { Key = draft.Key with { Pair = "old" } }).Draft == null,
     "other pair draft dropped");
@@ -71,11 +87,8 @@ var translated = await api.State(second, "language", new { language = "es" });
 Require(translated.Me.Language == "es" && translated.Today!.Question.Contains("¿"), "personal question");
 Require((await api.State(first)).Today!.Question == linked.Today!.Question, "partner language unchanged");
 await api.State(second, "language", new { language = "en" });
-var request = key.Arguments();
-request["text"] = "The song on the bus";
-var audio = new byte[24];
-"ftypM4A "u8.CopyTo(audio.AsSpan(4));
-request["audio"] = Convert.ToBase64String(audio);
+var audio = recording.Bytes;
+var request = new Draft(key, "The song on the bus", true, recording).Arguments();
 var sealedDay = await api.State(first, "answer", request);
 request.Remove("audio");
 try { await api.Audio(first, key.Pair, sealedDay.Today!, true); throw new Exception("premature audio"); }

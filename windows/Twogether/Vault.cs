@@ -5,36 +5,44 @@ using Twogether.Letters;
 
 namespace Twogether;
 
-internal static class Vault
+internal sealed class Vault
 {
-    private static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Twogether", "LocalDemo");
-    private static readonly string FilePath = Path.Combine(Folder, "letters.v1");
+    private readonly string folder;
+    private readonly string filePath;
 
-    public static LocalState? Load()
+    internal Vault(string folder)
     {
-        if (!File.Exists(FilePath)) return null;
-        var bytes = ProtectedData.Unprotect(File.ReadAllBytes(FilePath), null, DataProtectionScope.CurrentUser);
+        this.folder = folder;
+        filePath = Path.Combine(folder, "letters.v1");
+    }
+
+    internal static Vault Local() => new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Twogether", "LocalDemo"));
+
+    public LocalState? Load()
+    {
+        if (!File.Exists(filePath)) return null;
+        var bytes = ProtectedData.Unprotect(File.ReadAllBytes(filePath), null, DataProtectionScope.CurrentUser);
         try { return JsonSerializer.Deserialize<LocalState>(bytes, Contract.Json); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
-    public static void Save(LocalState state)
+    public void Save(LocalState state)
     {
-        Directory.CreateDirectory(Folder);
+        Directory.CreateDirectory(folder);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(state, Contract.Json);
         try
         {
             var ciphertext = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
-            File.WriteAllBytes(FilePath + ".new", ciphertext);
-            File.Move(FilePath + ".new", FilePath, true);
+            File.WriteAllBytes(filePath + ".new", ciphertext);
+            File.Move(filePath + ".new", filePath, true);
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
-    public static void Clear()
+    public void Clear()
     {
-        File.Delete(FilePath + ".new");
-        File.Delete(FilePath);
+        File.Delete(filePath + ".new");
+        File.Delete(filePath);
     }
 }

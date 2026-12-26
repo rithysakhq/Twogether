@@ -8,14 +8,14 @@
     <DockPanel LastChildFill="True">
         <Border x:Name="Rail" DockPanel.Dock="Left" Background="{DynamicResource Sheet}" Padding="20,24" Width="212">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Top">
-                    <Image Source="notes.png" Width="64" Height="64" HorizontalAlignment="Left"
+                <StackPanel x:Name="Brand" DockPanel.Dock="Top">
+                    <Image x:Name="Mark" Source="notes.png" Width="64" Height="64" HorizontalAlignment="Left"
                            AutomationProperties.Name="Two folded notes"/>
-                    <TextBlock Text="Twogether" FontFamily="Georgia" FontSize="24" FontWeight="Bold" Margin="0,6,0,32"/>
+                    <TextBlock x:Name="Wordmark" Text="Twogether" FontFamily="Georgia" FontSize="24" FontWeight="Bold" Margin="0,6,0,32"/>
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Bottom" x:Name="LocalLabel" Text="Local demo" FontSize="14"
                            Foreground="{DynamicResource Muted}"/>
-                <StackPanel x:Name="Links" />
+                <UniformGrid x:Name="Links" Columns="1" />
             </DockPanel>
         </Border>
         <DockPanel>

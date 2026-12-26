@@ -3,62 +3,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="Paper" Color="#FFF8F3"/>
-        <SolidColorBrush x:Key="Sheet" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="Ink" Color="#281B25"/>
-        <SolidColorBrush x:Key="Muted" Color="#725C68"/>
-        <SolidColorBrush x:Key="Berry" Color="#AD2851"/>
-        <SolidColorBrush x:Key="OnBerry" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="Teal" Color="#246B62"/>
-        <SolidColorBrush x:Key="Seam" Color="#E9D8D6"/>
-        <SolidColorBrush x:Key="Blush" Color="#F9DFE5"/>
-        <SolidColorBrush x:Key="Danger" Color="#A42830"/>
-        <Style TargetType="TextBlock">
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-        </Style>
-        <Style TargetType="Button">
-            <Setter Property="MinHeight" Value="44"/>
-            <Setter Property="Margin" Value="0,5"/>
-            <Setter Property="Padding" Value="16,10"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource Berry}"/>
-            <Setter Property="Background" Value="{DynamicResource Sheet}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Seam}"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="12"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}" x:Name="Face">
-                            <ContentPresenter VerticalAlignment="Center"
-                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="True"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="BorderBrush" Value="{DynamicResource Berry}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".75"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter Property="BorderBrush" Value="{DynamicResource Teal}"/>
-                                <Setter Property="BorderThickness" Value="2"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".6"/></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="TextBox">
-            <Setter Property="MinHeight" Value="44"/>
-            <Setter Property="Padding" Value="12,10"/>
-            <Setter Property="Margin" Value="0,0,0,12"/>
-            <Setter Property="Background" Value="{DynamicResource Sheet}"/>
-            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-            <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource Muted}"/>
-        </Style>
+        <ResourceDictionary Source="Resources.xaml"/>
     </Application.Resources>
 </Application>

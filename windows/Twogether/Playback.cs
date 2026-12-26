@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using Twogether.Letters;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -21,7 +22,11 @@ public partial class MainWindow
         ++playbackRevision;
         var current = player;
         player = null;
-        if (playing != null) playing.Content = playbackTitle;
+        if (playing != null)
+        {
+            playing.Content = playbackTitle;
+            AutomationProperties.SetName(playing, playbackTitle);
+        }
         playing = null;
         playbackTitle = "";
         if (current != null)
@@ -60,36 +65,42 @@ public partial class MainWindow
             var ticket = playbackRevision;
             var bytes = await api.Audio(owner, pair.Id, day, mine);
             bool Current() => ticket == playbackRevision && owner == session && pair.Id == state?.Pair?.Id && IsActive;
-            try
-            {
-                if (!Current()) return;
-                var stream = new InMemoryRandomAccessStream();
-                media = stream;
-                using (var writer = new DataWriter(stream))
-                {
-                    writer.WriteBytes(bytes);
-                    await writer.StoreAsync();
-                    writer.DetachStream();
-                }
-                if (!Current()) { StopPlayback(); return; }
-                stream.Seek(0);
-                source = MediaSource.CreateFromStream(stream, "audio/mp4");
-                player = new MediaPlayer();
-                player.CommandManager.IsEnabled = false;
-                player.MediaEnded += (sender, _) => Finished(sender, false);
-                player.MediaFailed += (sender, _) => Finished(sender, true);
-                player.Source = source;
-                playing = button;
-                playbackTitle = title;
-                button.Content = "Stop playback";
-                player.Play();
-            }
-            catch (Exception)
-            {
-                StopPlayback();
-                throw new ServiceException("audio");
-            }
-            finally { CryptographicOperations.ZeroMemory(bytes); }
+            await PlayBytes(button, title, bytes, Current);
         });
+    }
+
+    private async Task PlayBytes(Button button, string title, byte[] bytes, Func<bool> Current)
+    {
+        try
+        {
+            if (!Current()) return;
+            var stream = new InMemoryRandomAccessStream();
+            media = stream;
+            using (var writer = new DataWriter(stream))
+            {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            if (!Current()) { StopPlayback(); return; }
+            stream.Seek(0);
+            source = MediaSource.CreateFromStream(stream, "audio/mp4");
+            player = new MediaPlayer();
+            player.CommandManager.IsEnabled = false;
+            player.MediaEnded += (sender, _) => Finished(sender, false);
+            player.MediaFailed += (sender, _) => Finished(sender, true);
+            player.Source = source;
+            playing = button;
+            playbackTitle = title;
+            button.Content = "Stop playback";
+            AutomationProperties.SetName(button, "Stop playback");
+            player.Play();
+        }
+        catch (Exception)
+        {
+            StopPlayback();
+            throw new ServiceException("audio");
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 }

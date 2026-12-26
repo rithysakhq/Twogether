@@ -59,8 +59,31 @@ public sealed record DraftKey(string Person, string Pair, string Day, string Pro
         ["pair"] = Pair, ["day"] = Day, ["prompt"] = Prompt
     };
 }
-public sealed record Draft(DraftKey Key, string Text, bool Pending)
+public sealed record VoiceClip(byte[] Bytes, int Seconds)
 {
+    public void Validate()
+    {
+        if (Bytes is not { Length: >= 16 and <= 524288 } || Seconds is < 1 or > 45 ||
+                !Bytes.AsSpan(4, 4).SequenceEqual("ftyp"u8))
+            throw new ServiceException("audio");
+    }
+    public override string ToString() => "Recording (private)";
+}
+
+public sealed record Draft(DraftKey Key, string Text, bool Pending, VoiceClip? Clip = null)
+{
+    public Dictionary<string, string> Arguments()
+    {
+        var fields = Key.Arguments();
+        fields["text"] = Text;
+        if (Clip is not null)
+        {
+            Clip.Validate();
+            fields["audio"] = Convert.ToBase64String(Clip.Bytes);
+        }
+        return fields;
+    }
+
     public override string ToString() => "Draft (private)";
 }
 public sealed record LocalState(Session Session, Snapshot? OpenDay, Invitation? Invite, Draft? Draft)
@@ -112,6 +135,7 @@ public sealed class ServiceException(string code) : Exception("Twogether could n
         "already_sent" => "An answer was already sent from another device.",
         "skip_closed" => "You can skip only before either of you answers.",
         "secure_storage" => "Private storage is unavailable. Check this computer’s account settings.",
+        "microphone" => "Couldn’t record a note. Check microphone privacy settings and Windows media components, or type instead.",
         "audio" => "Couldn’t play that recording. Check your sound output and Windows media components.",
         "locked" => "Both notes must be open first.",
         _ => "We couldn’t do that. Please try again."

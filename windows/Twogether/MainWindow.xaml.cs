@@ -42,10 +42,16 @@ public partial class MainWindow : Window
     private Button? send;
     private bool dark = IsDark();
 
-    public MainWindow()
+    private readonly Vault vault;
+
+    public MainWindow() : this(Vault.Local()) { }
+
+    internal MainWindow(Vault vault)
     {
+        this.vault = vault;
         InitializeComponent();
         SetTheme(dark);
+        SizeChanged += (_, _) => ArrangeNavigation();
         LocalLabel.Text = LocalEnabled ? "Local demo" : "Example";
         Loaded += async (_, _) =>
         {
@@ -56,7 +62,7 @@ public partial class MainWindow : Window
         };
         clock.Tick += async (_, _) =>
         {
-            if (busy || session == null || !IsActive) return;
+            if (busy || session == null || !IsActive || capture != null) return;
             var waiting = state?.Pair is null || state.Today?.State == "waiting";
             if (++ticks >= (offline ? 7 : waiting ? 1 : 12))
             {
@@ -66,8 +72,18 @@ public partial class MainWindow : Window
         };
         save.Tick += (_, _) => Persist();
         Activated += async (_, _) => { if (ready && !busy && session != null) await Run(Refresh, quiet: true); };
-        Deactivated += (_, _) => { StopPlayback(); if (ready && session != null) Persist(); };
-        Closed += (_, _) => { StopPlayback(); clock.Stop(); Persist(); api.Dispose(); };
+        Deactivated += (_, _) =>
+        {
+            StopPlayback();
+            if (capture != null)
+            {
+                CancelRecording();
+                Show(Screen.Today);
+                Notice("Recording cancelled when you left the window. Your text is here.");
+            }
+            if (ready && session != null) Persist();
+        };
+        Closed += (_, _) => { CancelRecording(); StopPlayback(); clock.Stop(); Persist(); api.Dispose(); };
         PreviewKeyDown += async (_, e) =>
         {
             if (busy || !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
@@ -90,6 +106,24 @@ public partial class MainWindow : Window
             }
             e.Handled = true;
         };
+    }
+
+    private void ArrangeNavigation() => ArrangeNavigation(ActualWidth);
+
+    internal void ArrangeNavigation(double width)
+    {
+        bool compact = width is > 0 and < 760;
+        DockPanel.SetDock(Rail, compact ? Dock.Top : Dock.Left);
+        Rail.Width = compact ? double.NaN : 212;
+        LocalLabel.VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        Rail.Padding = compact ? new Thickness(12, 8, 12, 6) : new Thickness(20, 24, 20, 24);
+        Brand.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
+        Mark.Width = Mark.Height = compact ? 30 : 64;
+        Wordmark.Margin = compact ? new Thickness(12, 0, 0, 0) : new Thickness(0, 6, 0, 32);
+        DockPanel.SetDock(LocalLabel, compact ? Dock.Right : Dock.Bottom);
+        Links.Columns = compact ? 3 : 1;
+        LocalLabel.Visibility = compact && state?.Pair != null ? Visibility.Collapsed : Visibility.Visible;
+        Brand.Visibility = compact && state?.Pair != null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async Task Run(Func<Task> action, bool quiet = false)
@@ -134,15 +168,21 @@ public partial class MainWindow : Window
 
     private void Dismiss(object sender, RoutedEventArgs args) => Banner.Visibility = Visibility.Collapsed;
 
-    private async Task Restore()
+    internal async Task Restore()
     {
         if (!LocalEnabled) { Show(Screen.Welcome); return; }
-        var saved = Vault.Load();
+        var saved = vault.Load();
         if (saved == null) { Show(Screen.Welcome); return; }
         session = saved.Session;
         state = saved.OpenDay?.Validate(session);
         invite = saved.Invite is { Valid: true } ? saved.Invite : null;
         draft = saved.Draft?.Key == state?.Key ? saved.Draft : null;
+        try { draft?.Clip?.Validate(); }
+        catch (ServiceException) when (draft is not null)
+        {
+            draft = draft with { Clip = null, Pending = false };
+            Notice("That recording couldn’t be restored. Check the text before sending.");
+        }
         if (state != null) Show(Screen.Today);
         else
         {
@@ -157,7 +197,7 @@ public partial class MainWindow : Window
     {
         save.Stop();
         if (session == null) return;
-        try { Vault.Save(LocalState.Capture(session, state, invite, draft)); }
+        try { vault.Save(LocalState.Capture(session, state, invite, draft)); }
         catch (Exception) { Notice(new ServiceException("secure_storage").Guidance); }
     }
 
@@ -171,7 +211,7 @@ public partial class MainWindow : Window
         memories.Clear();
         cursor = null;
         Show(Screen.Welcome);
-        Vault.Clear();
+        vault.Clear();
     }
 
     private async Task SignOut()
@@ -181,7 +221,7 @@ public partial class MainWindow : Window
         if (old != null) await api.SignOut(old);
     }
 
-    private async Task Refresh()
+    internal async Task Refresh()
     {
         if (session == null) return;
         var update = await api.State(session);
@@ -229,11 +269,13 @@ public partial class MainWindow : Window
 
     private void Show(Screen next)
     {
+        CancelRecording();
         StopPlayback();
         screen = next;
         send = null;
         Page.Children.Clear();
         Links.Children.Clear();
+        ArrangeNavigation();
         Reader.ScrollToTop();
         if (state?.Pair is not null)
         {

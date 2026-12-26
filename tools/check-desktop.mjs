@@ -26,10 +26,16 @@ async function run(command, args) {
 }
 try {
   service = await start()
-  if (!process.argv.includes("--linux") && !process.argv.includes("--gtk")) {
+  const wpf = process.argv.includes("--wpf")
+  if (wpf) {
+    if (process.platform !== "win32") throw new Error("The WPF test requires Windows")
+    process.env.TW_WPF_JOURNEY = "1"
+    await run("dotnet", ["windows/ViewTests/bin/Debug/net10.0-windows10.0.19041.0/Twogether.ViewTests.dll"])
+  }
+  if (!wpf && !process.argv.includes("--linux") && !process.argv.includes("--gtk")) {
     await run("dotnet", ["windows/Tests/bin/Debug/net10.0/Tests.dll"])
   }
-  if (!process.argv.includes("--windows")) {
+  if (!wpf && !process.argv.includes("--windows")) {
     await run("python3", ["-B", "-m", "unittest", "discover", "-s", "linux", "-v"])
   }
   if (process.argv.includes("--gtk")) {

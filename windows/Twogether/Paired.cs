@@ -20,18 +20,20 @@ public partial class MainWindow
             case "open":
                 var field = Field("Your answer", draft?.Text ?? "", true);
                 var counter = Label("", 14, "Muted");
+                if (LocalEnabled) VoiceControls(key);
                 var submit = ActionButton(draft?.Pending == true ? "Retry sending" : "Send my note", Submit, true);
                 send = submit;
                 void Count()
                 {
                     var length = field.Text.EnumerateRunes().Count();
                     counter.Text = $"{(draft?.Pending == true ? "Pending" : "Private until you both answer")}     {length:N0} / 1,500";
-                    submit.IsEnabled = length is > 0 and <= 1500 && field.Text.Trim().Length > 0;
+                    submit.IsEnabled = capture == null && length <= 1500 &&
+                        (field.Text.Trim().Length > 0 || draft?.Clip != null);
                 }
                 Count();
                 field.TextChanged += (_, _) =>
                 {
-                    draft = new(key, field.Text, false);
+                    draft = new(key, field.Text, false, draft?.Clip);
                     submit.Content = "Send my note";
                     Count();
                     save.Stop();
@@ -39,8 +41,9 @@ public partial class MainWindow
                 };
                 if (day.PartnerSkip) Label("Your partner offered to take the day off.", 15, "Teal");
                 if (day.SkipRequested) Label("You offered to skip. Both of you need to agree.", 15, "Muted");
-                ActionButton(day.SkipRequested ? "Withdraw skip request" : day.PartnerSkip ? "Agree to skip" : "Suggest skipping today",
+                var skip = ActionButton(day.SkipRequested ? "Withdraw skip request" : day.PartnerSkip ? "Agree to skip" : "Suggest skipping today",
                     () => Change("skip", new { pair = key.Pair, day = key.Day, prompt = key.Prompt, enabled = !day.SkipRequested }));
+                skip.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = submit });
                 break;
             case "waiting":
                 if (day.Mine != null) NoteCard("You", Body(day.Mine));
@@ -61,13 +64,12 @@ public partial class MainWindow
 
     private async Task Submit()
     {
-        if (draft == null || draft.Key != state?.Key || state.Today?.State != "open") return;
+        if (capture != null || draft == null || draft.Key != state?.Key || state.Today?.State != "open" ||
+            (draft.Clip == null && string.IsNullOrWhiteSpace(draft.Text)) || draft.Text.EnumerateRunes().Count() > 1500) return;
         draft = draft with { Pending = true };
         Persist();
         if (send != null) send.Content = "Retry sending";
-        var args = draft.Key.Arguments();
-        args["text"] = draft.Text;
-        await Change("answer", args);
+        await Change("answer", draft.Arguments());
     }
 
     private void Both(Day day, Pair pair)
@@ -93,6 +95,7 @@ public partial class MainWindow
     private async Task History(bool earlier = false)
     {
         if (state?.Pair == null || session == null) return;
+        if (capture != null) Show(Screen.Today);
         var result = await api.History(session, state.Pair.Id, query, favourites, earlier ? cursor : null);
         var offset = earlier ? Reader.VerticalOffset : 0;
         if (!earlier) memories.Clear();

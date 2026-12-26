@@ -93,7 +93,7 @@ public partial class MainWindow
         var notes = new StackPanel();
         notes.Children.Add(new TextBlock
         {
-            Text = name, FontWeight = FontWeights.SemiBold, Foreground = Ink(partner ? "Teal" : "Berry"),
+            Text = name, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Ink(partner ? "Teal" : "Berry"),
             Margin = new Thickness(0, 0, 0, 8)
         });
         notes.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
