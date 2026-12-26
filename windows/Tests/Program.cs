@@ -14,6 +14,18 @@ foreach (var item in vectors.GetProperty("cases").EnumerateArray())
     Require(day.Consistent == item.GetProperty("valid").GetBoolean(), "day consistency");
     Require(day.Unlocked == item.GetProperty("unlocked").GetBoolean(), "mutual reveal");
 }
+var sundayFile = Path.Combine(AppContext.BaseDirectory, "sunday-v1.json");
+var sundayFixture = JsonDocument.Parse(File.ReadAllText(sundayFile)).RootElement;
+var page = sundayFixture.GetProperty("page").Deserialize<SundayLetter>(Contract.Json)!.Validate("writer", "first-pair");
+Require(page.Compose("Fern", "Mika") == sundayFixture.GetProperty("draft").GetString(), "weekly draft");
+try { page.Validate("reader", "first-pair"); throw new Exception("other author allowed"); }
+catch (ServiceException) { }
+var extra = JsonDocument.Parse("""
+    {"version":1,"name":"Fern","zone":"UTC","session":"omit",
+     "entries":[{"day":"2026-03-07","question":"What did you see?","text":"A garden","voice":false,"theirs":"omit"}]}
+    """).RootElement;
+var safe = JsonSerializer.Serialize(PersonalExport.Checked(extra), Contract.Json);
+Require(safe.Contains("A garden") && !safe.Contains("omit"), "unknown fields absent from exports");
 var user = new Session(Guid.NewGuid().ToString(), new Actor("local"));
 var identity = new Identity("local", "May", "UTC");
 var pair = new Pair("new", "Noor", "UTC", DateTimeOffset.UtcNow, 1);
@@ -56,6 +68,10 @@ var result = await api.State(second, "answer", request);
 Require(result.Today!.Unlocked, "mutual reveal");
 var history = await api.History(first, key.Pair, "window");
 Require(history.Memories.Single().Theirs?.Text == "My window seat", "history");
+await api.State(first, "favourite", new { pair = key.Pair, day = key.Day, enabled = true });
+var week = await api.Sunday(first, key.Pair, "this");
+Require(week.Entries.Single().Text == "The song on the bus", "my own weekly note");
+Require((await api.Sunday(second, key.Pair, "this")).Entries.Length == 0, "partner favourites stay private");
 var exported = await api.Call(first, "export", new { confirm = first.User.Id });
 Require(exported.GetProperty("entries")[0].GetProperty("text").GetString() == "The song on the bus", "own export");
 Require(!exported.GetRawText().Contains("My window seat"), "no partner export");

@@ -126,6 +126,26 @@ def journey():
     yield
     assert shown("Bread straight")
     capture("memories-light")
+    tap("Our Sunday Letter")
+    yield
+    assert app.active_page == "sunday" and "Bread straight" in app.week_text
+    assert "Warm cinnamon" not in app.week_text
+    capture("sunday-light")
+    all_of(Gtk.TextView)[0].get_buffer().set_text("A letter from the kitchen")
+    tap("Review for sharing")
+    yield
+    assert shown("Review before sharing") and shown("A letter from the kitchen")
+    assert "A letter from the kitchen" not in app.vault.read()
+    capture("review-light")
+    tap("Back to editing")
+    yield
+    assert app.week_text == "A letter from the kitchen"
+    tap("Last week")
+    yield
+    assert shown("Which day")
+    tap("Back to memories")
+    yield
+    print("GTK Sunday Letter included own words, retained a private edit and stopped at review.")
     tap("Us")
     yield
     capture("us-light")
@@ -146,6 +166,7 @@ def journey():
     peer_api.state(peer, "unpair", pair=args["pair"], confirm=peer["user"]["id"])
     app.refresh()
     yield
+    assert not app.week_page and not app.week_text
     assert app.active_page == "pair" and not app.memories and not shown("Warm cinnamon")
     tap("Sign out")
     yield

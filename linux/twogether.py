@@ -24,6 +24,7 @@ class App(Gtk.Application, Pages):
         self.memories = []
         self.more = None
         self.only_stars = False
+        self.week_page, self.week_choice, self.week_text, self.week_review = None, "this", "", False
         self.busy = self.checking = self.closed = self.offline = False
         self.generation = self.save_source = self.search_id = 0
         self.last_check = 0.0
@@ -223,11 +224,11 @@ class App(Gtk.Application, Pages):
         elif not new_id:
             if not quiet or self.active_page not in ("join", "pair", "preview", "account"):
                 self.navigate("pair")
-        elif new_id != previous_id or self.active_page not in ("today", "memories", "us"):
+        elif new_id != previous_id or self.active_page not in ("today", "memories", "us", "sunday"):
             self.navigate("today")
         elif self.active_page == "memories":
             self.history()
-        elif self.active_page != "us" or not quiet:
+        elif self.active_page not in ("us", "sunday") or not quiet:
             self.render()
 
     def request_mail(self, email, name):
@@ -274,6 +275,7 @@ class App(Gtk.Application, Pages):
         self.change("answer", **arguments(self.book.state), text=draft["text"])
 
     def clear_history(self):
+        self.week_page, self.week_choice, self.week_text, self.week_review = None, "this", "", False
         self.memories, self.more, self.query, self.only_stars = [], None, "", False
         self.search_id += 1
 
@@ -339,6 +341,10 @@ class App(Gtk.Application, Pages):
                 self.history()
 
     def render(self):
+        # Release the old editor before detaching it from the focus chain.
+        focus = self.win.get_focus()
+        if focus and focus.is_ancestor(self.workspace):
+            self.win.set_focus(None)
         while child := self.workspace.get_first_child():
             self.workspace.remove(child)
         self.refresh_button.set_visible(bool(self.book.session))
@@ -352,7 +358,7 @@ class App(Gtk.Application, Pages):
                     control.set_group(group)
                 group = control
                 control.add_css_class("flat")
-                control.set_active(page == self.active_page)
+                control.set_active(page == self.active_page or (page == "memories" and self.active_page == "sunday"))
                 control.connect("clicked", lambda _, to=page: self.goto(to))
                 rail.append(control)
             self.workspace.append(rail)

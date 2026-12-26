@@ -5,7 +5,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from letters import Journal, Service, Trouble, arguments, consistent, unlocked, validate, write_export
+from letters import (Journal, Service, Trouble, arguments, compose_week, consistent,
+                     unlocked, validate, weekly_letter, write_export)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -29,6 +30,27 @@ class ContractTests(unittest.TestCase):
         with patch("http.client.HTTPConnection") as client, self.assertRaises(Trouble):
             Service().request("invalid")
         client.assert_not_called()
+
+    def test_allowlist_and_weekly_draft(self):
+        vector = json.loads((ROOT / "shared/sunday-v1.json").read_text())
+        source = vector["page"]
+        source["entries"][0]["theirs"] = "omit"
+        page = weekly_letter(source, "writer", "first-pair")
+        self.assertNotIn("omit", json.dumps(page))
+        self.assertEqual(compose_week(page, "Fern", "Mika"), vector["draft"])
+        with self.assertRaises(Trouble):
+            weekly_letter(source, "writer", "former-pair")
+        with self.assertRaises(Trouble):
+            weekly_letter(dict(source, entries=list(reversed(source["entries"]))), "writer", "first-pair")
+        sample = dict(version=1, name="Fern", zone="UTC", session="omit", entries=source["entries"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Export.json"
+            with self.assertRaises(Trouble):
+                write_export(str(path), dict(sample, version=2))
+            self.assertFalse(path.exists())
+            write_export(str(path), sample)
+            self.assertNotIn("omit", path.read_text())
+            self.assertIn("Mint", path.read_text())
 
     def test_only_current_drafts_persist(self):
         person = dict(id="ash")
@@ -76,6 +98,8 @@ class PairTests(unittest.TestCase):
         api.state(two, "favourite", **args, enabled=True)
         self.assertEqual(len(api.history(two, peer, "black", True)["memories"]), 1)
         self.assertEqual(len(api.history(one, peer, "green", True)["memories"]), 0)
+        self.assertEqual(api.sunday(two, peer, "this")["entries"][0]["text"], "Green tea")
+        self.assertFalse(api.sunday(one, peer, "this")["entries"])
         exported = api.call(one, "export", confirm=one["user"]["id"])
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "Archive.json"

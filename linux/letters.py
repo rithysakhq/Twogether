@@ -6,7 +6,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -144,16 +144,65 @@ class Journal:
             raise Trouble("storage") from None
 
 
-def write_export(path: str, value: Document) -> None:
-    if value.get("version") != 1 or not isinstance(value.get("entries"), list):
+def personal_entries(value: Document) -> list[Document]:
+    if not isinstance(value.get("entries"), list):
         raise Trouble("invalid")
+    entries = []
+    for item in value["entries"]:
+        if (not isinstance(item, dict) or not isinstance(item.get("voice"), bool)
+                or not all(isinstance(item.get(k), str) for k in ("day", "question", "text"))):
+            raise Trouble("invalid")
+        entries.append({k: item[k] for k in ("day", "question", "text", "voice")})
+    return entries
+
+
+def weekly_letter(value: Document, author: str, pair: str) -> Document:
+    if value.get("author") != author or value.get("pairId") != pair:
+        raise Trouble("invalid")
+    entries = personal_entries(value)
+    try:
+        ending = date.fromisoformat(value["ending"])
+        if ending.isoweekday() != 7 or len(entries) > 7:
+            raise Trouble("invalid")
+        last = date.min
+        for item in entries:
+            day = date.fromisoformat(item["day"])
+            if (day <= last or not 0 <= (ending - day).days <= 6 or not item["question"]
+                    or not (item["text"] or item["voice"])):
+                raise Trouble("invalid")
+            last = day
+    except (KeyError, TypeError, ValueError):
+        raise Trouble("invalid") from None
+    return dict(author=author, pairId=pair, ending=ending.isoformat(), entries=entries)
+
+
+def compose_week(page: Document, me: str, partner: str) -> str:
+    if not page["entries"]:
+        return ""
+    paragraphs = [f"Dear {partner},", "Here’s what I want to remember from our week."]
+    for item in page["entries"]:
+        text = item["text"] or "I left this answer in a voice note."
+        paragraphs.append(f"“{item['question']}”\n{text}")
+    paragraphs.append(f"Until our next hello,\n{me}")
+    return "\n\n".join(paragraphs)
+
+
+def write_export(path: str, value: Document) -> None:
+    if (type(value.get("version")) is not int or value["version"] != 1
+            or not all(isinstance(value.get(k), str) for k in ("name", "zone"))):
+        raise Trouble("invalid")
+    output = dict(version=1, name=value["name"], zone=value["zone"], entries=personal_entries(value))
+    write_letter(path, json.dumps(output, indent=2, ensure_ascii=False))
+
+
+def write_letter(path: str, text: str) -> None:
     if not path:
         raise Trouble("export")
     # A new, owner-readable local file only. Never follow or overwrite a symlink.
     try:
         descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            json.dump(value, file, indent=2, ensure_ascii=False)
+            file.write(text)
     except OSError:
         raise Trouble("export") from None
 
@@ -201,6 +250,10 @@ class Service:
 
     def state(self, session: Document, op: str = "state", **args: Any) -> Document:
         return validate(session, self.call(session, op, **args))
+
+    def sunday(self, session: Document, pair: str, week: str) -> Document:
+        response = self.call(session, "history", pair=pair, sunday=week)
+        return weekly_letter(response, session["user"]["id"], pair)
 
     def history(self, session: Document, pair: str, query: str = "",
                 favourites: bool = False, before: str | None = None) -> Document:

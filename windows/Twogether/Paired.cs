@@ -103,6 +103,7 @@ public partial class MainWindow
     private void Archive()
     {
         Label("Memories", 34, title: true);
+        ActionButton("Our Sunday Letter", () => OpenLetter("this"));
         var input = Field("Search questions and notes", query);
         ActionButton("Search", () => { query = input.Text; return History(); }, true);
         ActionButton(favourites ? "Show all notes" : "Favourites only", () => { favourites = !favourites; return History(); });
@@ -112,7 +113,7 @@ public partial class MainWindow
                 : "No matches. Try a different phrase or turn off the favourites filter.", color: "Muted");
         foreach (var day in memories)
         {
-            Eyebrow(day.Id);
+            Eyebrow(DateOnly.ParseExact(day.Id, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToString("D"));
             Label(day.Question, 25, title: true);
             Both(day, state!.Pair!);
         }
@@ -147,12 +148,15 @@ public partial class MainWindow
         });
         ActionButton("Export my notes", async () =>
         {
-            if (!Confirm("Export your own text, dates and questions to an unencrypted JSON file? Only choose a trusted folder.")) return;
+            if (!Confirm("Export your own text, dates and questions to an unencrypted JSON file? Choose a new filename in a trusted folder.")) return;
             var picker = new SaveFileDialog { FileName = "Twogether.json", Filter = "JSON|*.json", OverwritePrompt = true };
             if (picker.ShowDialog(this) != true) return;
+            if (File.Exists(picker.FileName)) { Notice("Choose a new filename to protect existing files."); return; }
             var result = await api.Call(session, "export", new { confirm = me.Id });
-            if (result.GetProperty("version").GetInt32() != 1 || !result.TryGetProperty("entries", out _)) throw new ServiceException("invalid");
-            await File.WriteAllTextAsync(picker.FileName, result.GetRawText());
+            var file = PersonalExport.Checked(result);
+            await using var output = new FileStream(picker.FileName, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await JsonSerializer.SerializeAsync(output, file, Contract.Json);
+            await output.FlushAsync();
             Notice("Your export has been saved.");
         });
         ActionButton("Sign out", SignOut);

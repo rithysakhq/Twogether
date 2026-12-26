@@ -74,5 +74,12 @@ public sealed class Service : IDisposable
         return page;
     }
 
+    public async Task<SundayLetter> Sunday(Session session, string pair, string sunday)
+    {
+        var value = await Call(session, "history", new { pair, sunday });
+        var letter = value.Deserialize<SundayLetter>(Contract.Json) ?? throw new ServiceException("invalid");
+        return letter.Validate(session.User.Id, pair);
+    }
+
     public void Dispose() => client.Dispose();
 }

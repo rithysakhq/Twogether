@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "page": {
+    "author": "writer",
+    "pairId": "first-pair",
+    "ending": "2030-04-07",
+    "entries": [
+      { "day": "2030-04-01", "question": "What would we plant?", "text": "A tiny garden.\nMint, mostly.", "voice": false },
+      { "day": "2030-04-07", "question": "Which song felt like home?", "text": "", "voice": true }
+    ]
+  },
+  "draft": "Dear Mika,\n\nHere’s what I want to remember from our week.\n\n“What would we plant?”\nA tiny garden.\nMint, mostly.\n\n“Which song felt like home?”\nI left this answer in a voice note.\n\nUntil our next hello,\nFern"
+}

@@ -12,7 +12,7 @@ namespace Twogether;
 
 public partial class MainWindow : Window
 {
-    private enum Screen { Welcome, Sealed, Example, Email, Code, Name, Pair, Enter, Today, Memories, Us }
+    private enum Screen { Welcome, Sealed, Example, Email, Code, Name, Pair, Enter, Today, Memories, Us, Sunday }
     private static bool LocalEnabled
     {
         get
@@ -166,6 +166,7 @@ public partial class MainWindow : Window
         save.Stop();
         session = null; state = null; draft = null; invite = null;
         name = email = query = "";
+        ClearLetter();
         offline = favourites = false;
         memories.Clear();
         cursor = null;
@@ -187,7 +188,7 @@ public partial class MainWindow : Window
         if (offline) Banner.Visibility = Visibility.Collapsed;
         offline = false;
         if (update != state || (invite is not null && !invite.Valid))
-            Apply(update, screen is Screen.Memories or Screen.Us or Screen.Enter ? screen : null);
+            Apply(update, screen is Screen.Memories or Screen.Us or Screen.Enter or Screen.Sunday ? screen : null);
     }
 
     private void Apply(Snapshot next, Screen? destination = null)
@@ -197,6 +198,7 @@ public partial class MainWindow : Window
         if (newPair)
         {
             query = ""; favourites = false; memories.Clear(); cursor = null;
+            ClearLetter();
             destination = null;
         }
         if (next.Key != draft?.Key || next.Today?.State != "open") draft = null;
@@ -231,7 +233,7 @@ public partial class MainWindow : Window
                 var link = ActionButton(item.ToString(), () => item == Screen.Memories ?
                     History() : Navigate(item), false, Links);
                 link.HorizontalContentAlignment = HorizontalAlignment.Left;
-                if (screen == item) link.Background = Ink("Blush");
+                if (screen == item || (item == Screen.Memories && screen == Screen.Sunday)) link.Background = Ink("Blush");
             }
             ActionButton("Refresh", Refresh, false, Links);
         }
@@ -240,6 +242,7 @@ public partial class MainWindow : Window
         else if (next is Screen.Pair or Screen.Enter) Pairing();
         else if (next == Screen.Today) Today();
         else if (next == Screen.Memories) Archive();
+        else if (next == Screen.Sunday) LetterEditor();
         else if (next == Screen.Us) Us();
     }
 

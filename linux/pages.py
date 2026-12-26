@@ -1,7 +1,7 @@
 """GTK screens. All service calls are serialized off the UI thread by the app."""
 from datetime import date
 
-from letters import arguments, local_time, local_zone, unlocked, write_export
+from letters import arguments, compose_week, local_time, local_zone, unlocked, write_export
 from stationery import Gdk, Gtk, action, box, entry, label, mark, note
 
 
@@ -60,6 +60,8 @@ class Pages:
             self.today(body)
         elif page == "memories":
             self.archive(body)
+        elif page == "sunday":
+            self.letter(body)
         elif page in ("us", "account"):
             self.us(body)
 
@@ -210,6 +212,7 @@ class Pages:
     def archive(self, body):
         body.append(caption("OUR LETTERS"))
         body.append(title("Memories"))
+        body.append(action("Our Sunday Letter", self.open_letter))
         search = Gtk.SearchEntry(placeholder_text="Search questions and notes")
         search.set_text(self.query)
         def find(*_):
@@ -235,6 +238,83 @@ class Pages:
             self.reveal(body, day)
         if self.more:
             body.append(action("Earlier notes", lambda: self.history(more=True)))
+
+    def open_letter(self, week="this", review=False):
+        session, pair = self.book.session, self.book.state["pair"]
+        def display(page):
+            if pair["id"] != self.book.state.get("pair", {}).get("id"):
+                return
+            changed = self.week_page != page
+            if changed:
+                self.week_text = compose_week(page, self.book.state["me"]["name"], pair["partner"])
+            self.week_page = page
+            self.week_choice = week
+            self.week_review = review and not changed
+            self.navigate("sunday")
+            if review and changed:
+                self.notice("Your favourite days changed. We’ve gathered the latest version.")
+        self.perform(lambda: self.api.sunday(session, pair["id"], week), display)
+
+    def letter(self, body):
+        page = self.week_page
+        if not page:
+            return
+        body.append(caption("WEEK ENDING " + date.fromisoformat(page["ending"]).strftime("%d %B %Y").upper()))
+        body.append(title("Our Sunday Letter"))
+        if not page["entries"]:
+            body.append(mark(84))
+            body.append(label("Which day would you keep?", "question"))
+            body.append(hint("Choose Favourite on a day you both answered. Its question and your words will go here."))
+        elif self.week_review:
+            body.append(label("Review before sharing", "question"))
+            panel = box(style="sheet")
+            panel.append(label(self.week_text))
+            body.append(panel)
+            body.append(hint("A copy will be unencrypted. Save only in a private location you trust."))
+            body.append(primary("Save a copy…", lambda: self.confirm(
+                "Choose a file", "Only the text above will leave Twogether. Saving creates a copy outside this app.",
+                self.save_letter, destructive=False)))
+            body.append(action("Back to editing", lambda: self.open_letter(self.week_choice)))
+        else:
+            panel = box(style="sheet", gap=10)
+            panel.append(label("A letter in your words", "question"))
+            text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+            text.update_property([Gtk.AccessibleProperty.LABEL], ["Letter text"])
+            text.add_css_class("composer")
+            scroll = Gtk.ScrolledWindow(min_content_height=240)
+            scroll.set_child(text)
+            panel.append(scroll)
+            body.append(panel)
+            buffer = text.get_buffer()
+            buffer.set_text(self.week_text)
+            review = primary("Review for sharing", lambda: self.open_letter(self.week_choice, True))
+            def changed(*_):
+                self.week_text = buffer.get_text(*buffer.get_bounds(), True)
+                review.set_sensitive(bool(self.week_text.strip()) and len(self.week_text) <= 24000)
+            buffer.connect("changed", changed)
+            changed()
+            body.append(hint("Only your words and shared questions are included. Edits last until you change weeks or leave this session."))
+            body.append(review)
+        previous = self.week_choice == "previous"
+        body.append(action("This week" if previous else "Last week",
+                           lambda: self.open_letter("this" if previous else "previous")))
+        body.append(action("Back to memories", lambda: self.goto("memories")))
+
+    def save_letter(self):
+        from gi.repository import GLib
+        from letters import write_letter
+        page, text = self.week_page, self.week_text
+        picker = Gtk.FileDialog(title="Save a private copy", initial_name="Sunday Letter.txt")
+        def selected(dialog, result):
+            try:
+                path = dialog.save_finish(result).get_path()
+            except GLib.Error:
+                return
+            if (page != self.week_page or self.active_page != "sunday" or not self.week_review
+                    or page["pairId"] != self.book.state.get("pair", {}).get("id")):
+                return
+            self.perform(lambda: write_letter(path, text), lambda _: self.notice("Your copy has been saved."))
+        picker.save(self.win, None, selected)
 
     def us(self, body):
         me = self.book.state["me"]
