@@ -87,3 +87,11 @@ draw(512, to: "apple/Shared/Colors.xcassets/Notes.imageset/Notes.png", icon: fal
 draw(512, to: "shared/notes.png", icon: false)
 draw(512, to: "android/app/src/main/res/drawable-nodpi/notes.png", icon: false)
 draw(256, to: "shared/icon.png", icon: true)
+
+let icon = try Data(contentsOf: URL(fileURLWithPath: "shared/icon.png"))
+var directory = Data([0,0, 1,0, 1,0, 0,0,0,0, 1,0, 32,0])
+for var value in [UInt32(icon.count).littleEndian, UInt32(22).littleEndian] {
+    withUnsafeBytes(of: &value) { directory.append(contentsOf: $0) }
+}
+directory.append(icon)
+try directory.write(to: URL(fileURLWithPath: "windows/Twogether/Twogether.ico"), options: .atomic)

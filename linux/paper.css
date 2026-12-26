@@ -1,0 +1,72 @@
+window.letters { background: @paper; color: @ink; }
+.letters .sheet {
+  color: @ink;
+  background: @sheet;
+  border: 1px solid @seam;
+  border-radius: 20px;
+  padding: 20px;
+}
+.letters .wordmark { font: 600 1.15rem serif; color: @ink; }
+.letters headerbar { background: @paper; color: @ink; }
+.letters .title { font: 600 1.85rem serif; }
+.letters .question { font: 600 1.55rem serif; }
+.letters .eyebrow { font-size: .85rem; font-weight: 700; letter-spacing: 1.2px; color: @berry; }
+.letters .label { font-weight: 600; color: @berry; }
+.letters .companion { font-weight: 600; color: @teal; }
+.letters .hint { color: @muted; font-size: .95rem; }
+.letters .message { padding: 8px 18px; color: @ink; background: @blush; }
+.letters .code { font: bold 1.55rem monospace; letter-spacing: 2px; }
+.letters .rail { border-right: 1px solid @seam; padding: 24px 14px; }
+.letters .rail button { padding: 8px 16px; }
+.letters button { min-height: 32px; padding: 5px 14px; border-radius: 12px; }
+.letters button.primary {
+  background-image: none;
+  background-color: @berry;
+  border-color: @berry;
+  font-weight: 600;
+  padding: 7px 22px;
+  text-shadow: none;
+  color: @onberry;
+}
+.letters button.primary:hover { background-color: shade(@berry, 0.9); }
+.letters button.primary:disabled { background-color: @seam; color: @ink; border-color: @seam; }
+.letters button:checked { background-image: none; color: @ink; background-color: @blush; }
+.letters entry { min-height: 40px; padding: 0 12px; border-radius: 12px; }
+.letters .composer, .letters .composer text {
+  background: @sheet;
+  color: @ink;
+  caret-color: @berry;
+}
+.letters .composer text selection { background: @blush; color: @ink; }
+.letters button:focus-visible, .letters entry:focus-within, .letters .composer:focus-visible {
+  outline: 2px solid @teal;
+  outline-offset: 2px;
+}
+.letters button.flat, .letters headerbar button {
+  color: @ink;
+  text-shadow: none;
+  background-color: transparent;
+  background-image: none;
+}
+.letters button.flat:hover, .letters button.flat:checked, .letters headerbar button:hover {
+  background-color: @blush;
+  color: @ink;
+}
+.letters entry, .letters entry text, .letters searchentry, .letters searchentry text,
+.letters dropdown > button {
+  color: @ink;
+  background-color: @sheet;
+  background-image: none;
+  border-color: @seam;
+  text-shadow: none;
+  caret-color: @berry;
+}
+.letters entry placeholder, .letters searchentry placeholder { color: @muted; }
+.letters .destructive-action {
+  color: @danger;
+  background-image: none;
+  background-color: @sheet;
+  border: 1px solid @seam;
+  text-shadow: none;
+}
+.letters .destructive-action:hover { border-color: @danger; }

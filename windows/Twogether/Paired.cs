@@ -1,0 +1,176 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using Twogether.Letters;
+
+namespace Twogether;
+
+public partial class MainWindow
+{
+    private void Today()
+    {
+        if (state?.Pair is not { } pair || state.Today is not { } day || state.Key is not { } key) return;
+        Eyebrow(day.Unlocked ? "Both notes are open" : "A note for " + pair.Partner);
+        Label(day.Question, 34, title: true);
+        switch (day.State)
+        {
+            case "open":
+                var field = Field("Your answer", draft?.Text ?? "", true);
+                var counter = Label("", 14, "Muted");
+                var submit = ActionButton(draft?.Pending == true ? "Retry sending" : "Send my note", Submit, true);
+                send = submit;
+                void Count()
+                {
+                    var length = field.Text.EnumerateRunes().Count();
+                    counter.Text = $"{(draft?.Pending == true ? "Pending" : "Private until you both answer")}     {length:N0} / 1,500";
+                    submit.IsEnabled = length is > 0 and <= 1500 && field.Text.Trim().Length > 0;
+                }
+                Count();
+                field.TextChanged += (_, _) =>
+                {
+                    draft = new(key, field.Text, false);
+                    submit.Content = "Send my note";
+                    Count();
+                    save.Stop();
+                    save.Start();
+                };
+                if (day.PartnerSkip) Label("Your partner offered to take the day off.", 15, "Teal");
+                if (day.SkipRequested) Label("You offered to skip. Both of you need to agree.", 15, "Muted");
+                ActionButton(day.SkipRequested ? "Withdraw skip request" : day.PartnerSkip ? "Agree to skip" : "Suggest skipping today",
+                    () => Change("skip", new { pair = key.Pair, day = key.Day, prompt = key.Prompt, enabled = !day.SkipRequested }));
+                break;
+            case "waiting":
+                if (day.Mine != null) NoteCard("You", Body(day.Mine));
+                Label("Sent and sealed", 22, "Teal");
+                Label("Your notes open after " + pair.Partner + " answers. You can come back later.");
+                break;
+            case "skipped":
+                Label("You both took today off. Tomorrow brings a new question.");
+                break;
+            case "revealed":
+                Both(day, pair);
+                break;
+        }
+        Label($"Next question {day.Reset.LocalDateTime:g} in your time. Midnight in {pair.Zone}.", 15, "Muted");
+    }
+
+    private static string Body(Note note) => note.Text + (note.Voice ? "\nVoice note" : "");
+
+    private async Task Submit()
+    {
+        if (draft == null || draft.Key != state?.Key || state.Today?.State != "open") return;
+        draft = draft with { Pending = true };
+        Persist();
+        if (send != null) send.Content = "Retry sending";
+        var args = draft.Key.Arguments();
+        args["text"] = draft.Text;
+        await Change("answer", args);
+    }
+
+    private void Both(Day day, Pair pair)
+    {
+        if (!day.Unlocked || day.Mine == null || day.Theirs == null) return;
+        NoteCard(pair.Partner, Body(day.Theirs), true, day.Theirs.Reaction);
+        NoteCard("You", Body(day.Mine), false, day.Mine.Reaction);
+        var history = screen == Screen.Memories;
+        ActionButton(day.Favourite ? "Remove favourite" : "Favourite", async () =>
+        {
+            await Change("favourite", new { pair = pair.Id, day = day.Id, enabled = !day.Favourite });
+            if (history) await History();
+        });
+        ActionButton(day.Theirs.Reaction == "heart" ? "Remove heart" : "Send a heart", async () =>
+        {
+            await Change("react", new { pair = pair.Id, day = day.Id, reaction = day.Theirs.Reaction == "heart" ? "" : "heart" });
+            if (history) await History();
+        });
+    }
+
+    private async Task History(bool earlier = false)
+    {
+        if (state?.Pair == null || session == null) return;
+        var result = await api.History(session, state.Pair.Id, query, favourites, earlier ? cursor : null);
+        var offset = earlier ? Reader.VerticalOffset : 0;
+        if (!earlier) memories.Clear();
+        memories.AddRange(result.Memories);
+        cursor = result.Next;
+        Show(Screen.Memories);
+        Reader.ScrollToVerticalOffset(offset);
+    }
+
+    private void Archive()
+    {
+        Label("Memories", 34, title: true);
+        var input = Field("Search questions and notes", query);
+        ActionButton("Search", () => { query = input.Text; return History(); }, true);
+        ActionButton(favourites ? "Show all notes" : "Favourites only", () => { favourites = !favourites; return History(); });
+        if (memories.Count == 0)
+            Label(query == "" && !favourites
+                ? "After you both answer, your first question and both notes will appear here."
+                : "No matches. Try a different phrase or turn off the favourites filter.", color: "Muted");
+        foreach (var day in memories)
+        {
+            Eyebrow(day.Id);
+            Label(day.Question, 25, title: true);
+            Both(day, state!.Pair!);
+        }
+        if (cursor != null) ActionButton("Earlier notes", () => History(true));
+    }
+
+    private void Us()
+    {
+        if (state == null || session == null) return;
+        var pair = state.Pair;
+        var me = state.Me;
+        if (pair == null)
+        {
+            Label(me.Name, 34, title: true);
+            ActionButton("Back to pairing", () => Navigate(Screen.Pair));
+        }
+        else
+        {
+            Label(me.Name + " & " + pair.Partner, 34, title: true);
+            Label("Paired on " + pair.Since.LocalDateTime.ToString("D"));
+            Label("Your shared day resets at midnight in " + pair.Zone + ".", 15, "Muted");
+            if (pair.Streak > 0) Label(pair.Streak + (pair.Streak == 1 ? " day" : " days") + " of notes together.", color: "Teal");
+        }
+        var first = Field("First name", me.Name);
+        var zone = Field("Time zone for future invitations", me.Zone);
+        ActionButton("Save profile", () => Change("profile", new { name = first.Text, zone = zone.Text }, Screen.Us));
+        ActionButton(dark ? "Use light appearance" : "Use dark appearance", () =>
+        {
+            dark = !dark;
+            SetTheme(dark);
+            return Navigate(Screen.Us);
+        });
+        ActionButton("Export my notes", async () =>
+        {
+            if (!Confirm("Export your own text, dates and questions to an unencrypted JSON file? Only choose a trusted folder.")) return;
+            var picker = new SaveFileDialog { FileName = "Twogether.json", Filter = "JSON|*.json", OverwritePrompt = true };
+            if (picker.ShowDialog(this) != true) return;
+            var result = await api.Call(session, "export", new { confirm = me.Id });
+            if (result.GetProperty("version").GetInt32() != 1 || !result.TryGetProperty("entries", out _)) throw new ServiceException("invalid");
+            await File.WriteAllTextAsync(picker.FileName, result.GetRawText());
+            Notice("Your export has been saved.");
+        });
+        ActionButton("Sign out", SignOut);
+        if (pair != null) ActionButton("Unpair", async () =>
+        {
+            if (Confirm("Both people will lose access to this history. Pairing again starts fresh. Unpair now?"))
+                await Change("unpair", new { pair = pair.Id, confirm = me.Id });
+        }).Foreground = Ink("Danger");
+        ActionButton("Delete my account", async () =>
+        {
+            if (!Confirm("Permanently erase this account and shared history for both people? This cannot be undone.")) return;
+            var result = await api.Call(session, "delete", new { pair = pair?.Id, confirm = me.Id });
+            if (result.TryGetProperty("deleted", out var flag) && flag.ValueKind == JsonValueKind.True) Clear();
+            else Notice("We could not verify deletion.");
+        }).Foreground = Ink("Danger");
+        Label("Use Ctrl+1, 2 or 3 to switch sections, Ctrl+Enter to send, and Ctrl+R to refresh.", 14, "Muted");
+    }
+
+    private bool Confirm(string prompt) => MessageBox.Show(this, prompt, "Twogether",
+        MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+}

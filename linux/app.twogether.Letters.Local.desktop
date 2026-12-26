@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Twogether
+Comment=Exchange daily notes with one partner in a local demo
+Exec=twogether
+Icon=app.twogether.Letters.Local
+Terminal=false
+Categories=Network;GTK;
+StartupNotify=true

@@ -1,0 +1,75 @@
+using System.Text.Json;
+using Twogether.Letters;
+
+static void Require(bool ok, string description)
+{
+    if (!ok) throw new Exception("Failed check " + description);
+}
+var file = Path.Combine(AppContext.BaseDirectory, "contract-v1.json");
+var vectors = JsonDocument.Parse(File.ReadAllText(file)).RootElement;
+Require(vectors.GetProperty("version").GetInt32() == 1, "version");
+foreach (var item in vectors.GetProperty("cases").EnumerateArray())
+{
+    var day = item.GetProperty("day").Deserialize<Day>(Contract.Json)!;
+    Require(day.Consistent == item.GetProperty("valid").GetBoolean(), "day consistency");
+    Require(day.Unlocked == item.GetProperty("unlocked").GetBoolean(), "mutual reveal");
+}
+var user = new Session(Guid.NewGuid().ToString(), new Actor("local"));
+var identity = new Identity("local", "May", "UTC");
+var pair = new Pair("new", "Noor", "UTC", DateTimeOffset.UtcNow, 1);
+var open = new Snapshot(identity, pair, new Day("2026-06-01", "paper-01", "Tea?", DateTimeOffset.UtcNow,
+    "open", null, null, false, false, false), null);
+var draft = new Draft(open.Key!, "Mint", false);
+Require(LocalState.Capture(user, open, null, draft).Draft == draft, "own draft persisted");
+Require(LocalState.Capture(user, open, null, draft with { Key = draft.Key with { Pair = "old" } }).Draft == null,
+    "other pair draft dropped");
+var unlocked = open with { Today = open.Today! with { State = "revealed", Mine = new Note("Mint", false), Theirs = new Note("Lemon", false) } };
+var saved = LocalState.Capture(user, unlocked, null, draft);
+Require(saved.OpenDay == null && saved.Draft == null, "no revealed content persisted");
+Console.WriteLine("C# shared vectors and private draft checks passed.");
+
+if (Environment.GetEnvironmentVariable("TW_BRIDGE") is not { } mailbox) return;
+using var api = new Service();
+async Task<Session> Register(string name)
+{
+    var email = name.ToLowerInvariant() + "@example.test";
+    await api.RequestCode(email);
+    var token = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(mailbox, email))).RootElement.GetProperty("token").GetString()!;
+    var account = await api.Verify(email, token);
+    await api.State(account, "profile", new { name, zone = "UTC" });
+    return account;
+}
+
+var first = await Register("Willow");
+var second = await Register("Ivy");
+var stranger = await Register("Poplar");
+var code = (await api.State(first, "invite")).Invite!.Code;
+var linked = await api.State(second, "join", new { code });
+var key = linked.Key!;
+var request = key.Arguments();
+request["text"] = "The song on the bus";
+var sealedDay = await api.State(first, "answer", request);
+Require(sealedDay.Today!.State == "waiting", "waiting");
+Require((await api.State(second)).Today!.Theirs == null, "no second-client leak");
+request["text"] = "My window seat";
+var result = await api.State(second, "answer", request);
+Require(result.Today!.Unlocked, "mutual reveal");
+var history = await api.History(first, key.Pair, "window");
+Require(history.Memories.Single().Theirs?.Text == "My window seat", "history");
+var exported = await api.Call(first, "export", new { confirm = first.User.Id });
+Require(exported.GetProperty("entries")[0].GetProperty("text").GetString() == "The song on the bus", "own export");
+Require(!exported.GetRawText().Contains("My window seat"), "no partner export");
+async Task Denied(Session client)
+{
+    try { await api.History(client, key.Pair); }
+    catch (ServiceException e) when (e.Code == "pair_changed") { return; }
+    throw new Exception("A nonmember must not be able to browse the pair.");
+}
+await Denied(stranger);
+await api.State(first, "unpair", new { pair = key.Pair, confirm = first.User.Id });
+Require((await api.State(second)).Pair == null, "unpair");
+await Denied(second);
+await api.SignOut(stranger);
+await api.SignOut(first);
+await api.SignOut(second);
+Console.WriteLine("C# local registration, invitation, lock, reveal, search and unpair passed.");
