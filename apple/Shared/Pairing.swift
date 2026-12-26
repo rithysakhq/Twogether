@@ -38,6 +38,7 @@ struct Pairing: View {
                         }
                         ShareLink(item: "Join me on Twogether. My one-time invitation code is " + invite.code + ".") {
                             Label("Share invitation", systemImage: "square.and.arrow.up")
+                                .font(.headline).foregroundStyle(Paper.onBerry)
                                 .frame(maxWidth: .infinity, minHeight: 32)
                         }.actionStyle()
                     }.stationery()

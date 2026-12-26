@@ -156,7 +156,7 @@ class App(Gtk.Application, Pages):
             self.offline = True
             if self.book.session and not self.book.state:
                 self.navigate("reconnect")
-        elif error.code in {"day_changed", "pair_changed", "already_sent", "already_paired"}:
+        elif error.code in {"day_changed", "pair_changed", "already_sent", "already_paired", "visit_changed"}:
             self.refresh()
         self.notice(str(error))
 
@@ -221,7 +221,8 @@ class App(Gtk.Application, Pages):
         if quiet and previous == value and self.book.invite == previous_invite:
             return
         new_id = value.get("pair", {}).get("id")
-        if new_id != previous_id:
+        if (new_id != previous_id or
+                previous.get("me", {}).get("language") != value["me"].get("language")):
             self.clear_history()
         self.persist()
         if not value["me"]["name"]:
@@ -229,11 +230,17 @@ class App(Gtk.Application, Pages):
         elif not new_id:
             if not quiet or self.active_page not in ("join", "pair", "preview", "account"):
                 self.navigate("pair")
-        elif new_id != previous_id or self.active_page not in ("today", "memories", "us", "sunday"):
+        elif new_id != previous_id or self.active_page not in ("today", "memories", "us", "sunday", "visit"):
             self.navigate("today")
         elif self.active_page == "memories":
             self.history()
-        elif self.active_page not in ("us", "sunday") or not quiet:
+        elif self.active_page == "visit":
+            if not quiet:
+                self.navigate("us")
+        elif self.active_page == "sunday" and self.week_page is None:
+            self.goto("memories")
+        elif (self.active_page not in ("us", "sunday") or not quiet or
+              (self.active_page == "us" and previous.get("pair", {}).get("visit") != value["pair"].get("visit"))):
             self.render()
 
     def request_mail(self, email, name):

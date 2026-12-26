@@ -37,6 +37,15 @@ fun ProfileControls(model: LetterViewModel, state: LetterState) {
     } else Quiet("Edit my name") { name = person.name; editing = true }
     Quiet("Time zone · " + person.zone.replace('_', ' ')) { choosing = true }
     Detail("Applies to invitations you create. Your current shared day stays the same.")
+    Text("Question language", style = MaterialTheme.typography.titleMedium)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        listOf("en" to "English", "es" to "Español").forEachIndexed { index, (code, label) ->
+            SegmentedButton(selected = person.language == code, enabled = !state.busy,
+                onClick = { model.run { perform(Operation.Language, mapOf("language" to code)) } },
+                shape = SegmentedButtonDefaults.itemShape(index, 2), label = { Text(label) })
+        }
+    }
+    Detail("Only your questions change. Both notes stay in the words you wrote.")
     if (choosing) {
         val zones = remember { (ZoneId.getAvailableZoneIds().filter { "/" in it }.sorted() + "UTC").distinct() }
         var search by remember { mutableStateOf("") }

@@ -4,9 +4,9 @@ import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-@Serializable data class Identity(val id: String, val name: String, val zone: String)
+@Serializable data class Identity(val id: String, val name: String, val zone: String, val language: String = "en")
 @Serializable data class PairInfo(
-    val id: String, val partner: String, val since: String, val zone: String, val streak: Int
+    val id: String, val partner: String, val since: String, val zone: String, val streak: Int, val visit: String? = null,
 )
 @Serializable data class Invitation(val code: String, val expires: String) {
     fun valid(now: Instant = Instant.now()) = Instant.parse(expires).isAfter(now)
@@ -20,6 +20,7 @@ import kotlinx.serialization.Serializable
     fun validated(session: Session): Snapshot {
         if (me.id != session.user.id || (pair == null) != (today == null) || today?.consistent == false)
             throw ServiceFailure("invalid")
+        if (pair?.visit != null && CivilDate.parse(pair.visit) == null) throw ServiceFailure("invalid")
         return this
     }
 
@@ -51,7 +52,8 @@ val Day.consistent: Boolean get() = when (state) {
 enum class Operation(val wire: String) {
     State("state"), Profile("profile"), Invite("invite"), CancelInvite("cancelInvite"),
     Join("join"), Answer("answer"), Skip("skip"), History("history"), React("react"),
-    Favourite("favourite"), Unpair("unpair"), Delete("delete"), Export("export"), Audio("audio")
+    Favourite("favourite"), Unpair("unpair"), Delete("delete"), Export("export"), Audio("audio"),
+    Language("language"), Visit("visit")
 }
 
 class ServiceFailure(val code: String) : Exception(code) {
@@ -70,6 +72,8 @@ class ServiceFailure(val code: String) : Exception(code) {
         "skip_closed" -> "You can skip only before either of you answers."
         "skipped" -> "You both chose to skip today."
         "length" -> "Write between 1 and 1,500 characters or add a voice note."
+        "visit_changed" -> "The date changed on another device. Check the new plan and try again."
+        "visit_date" -> "Choose today or a future date in your shared time zone."
         "timezone" -> "Choose a time zone from the list."
         "locked" -> "This opens after both of you have answered."
         "audio_invalid" -> "That recording couldn’t be read. Try a shorter note."

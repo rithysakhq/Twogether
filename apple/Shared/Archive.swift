@@ -41,7 +41,7 @@ struct Memories: View {
         .background(Paper.page)
         .foregroundStyle(Paper.ink)
         .searchable(text: $store.search, prompt: "Search questions and notes")
-        .task(id: store.search + String(store.favouritesOnly)) {
+        .task(id: store.search + String(store.favouritesOnly) + (store.snapshot?.me.language ?? "en")) {
             if !store.search.isEmpty {
                 do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
             }
@@ -61,13 +61,15 @@ struct Us: View {
             if let state = store.snapshot, let pair = state.pair {
                 NotesMark(size: 64)
                 Text(state.me.name + " & " + pair.partner).font(Paper.question)
-                if let date = ISO8601DateFormatter().date(from: pair.since) {
-                    Hint("Paired on \(date.formatted(date: .long, time: .omitted))", symbol: "calendar")
+                if let date = ISO8601DateFormatter().date(from: pair.since), let zone = TimeZone(identifier: pair.zone) {
+                    let label = date.formatted(Date.FormatStyle(timeZone: zone).day().month(.wide).year())
+                    Hint("Paired on \(label)", symbol: "calendar")
                 }
                 Hint("Your shared day resets at midnight in \(pair.zone).", symbol: "clock")
                 if pair.streak > 0 {
                     Hint("\(pair.streak) \(pair.streak == 1 ? "day" : "days") of notes together", symbol: "flame")
                 }
+                VisitPanel(store: store, state: state, pair: pair)
                 Divider()
                 ProfileEditor(store: store)
                 Picker("Appearance", selection: $appearance) {

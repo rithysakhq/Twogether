@@ -67,6 +67,7 @@ struct SundayEditor: View {
                     QuietButton("Try again") { Task { await loadWeek() } }
                 }
             }
+            .id(review)
             .navigationTitle("Our Sunday Letter").compactTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

@@ -32,6 +32,8 @@ class Trouble(Exception):
         "timezone": "Choose an IANA time zone such as Australia/Brisbane or UTC.",
         "length": "Write up to 1,500 characters.",
         "export": "Choose a new file in a writable folder on this computer.",
+        "visit_changed": "The date changed on another device. Check the current plan and try again.",
+        "visit_date": "Choose today or a future date in your shared calendar.",
         "audio": "That recording couldn’t be played. Check your sound output and installed AAC codecs.",
         "locked": "Both of you need to answer before listening.",
         "storage": "Your keyring isn’t available. Unlock it or continue in memory for this session.",

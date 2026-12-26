@@ -133,7 +133,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         catch (error: Exception) {
             fail(error)
             if (error is ServiceFailure && error.code in setOf(
-                    "day_changed", "pair_changed", "already_sent", "already_paired", "skipped")) {
+                    "day_changed", "pair_changed", "already_sent", "already_paired", "skipped", "visit_changed")) {
                 try { session?.let { apply(api.snapshot(it)) } }
                 catch (cancel: CancellationException) { throw cancel }
                 catch (retry: Exception) { fail(retry) }
@@ -144,11 +144,12 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
     private suspend fun apply(value: Snapshot) {
         if (value.me.id != session?.user?.id) throw ServiceFailure("signed_out")
         val pairChanged = value.pair?.id != view.snapshot?.pair?.id
+        val resetPages = pairChanged || value.me.language != view.snapshot?.me?.language
         val keep = value.today?.state == Phase.Open && value.key == view.snapshot?.key
         val offer = if (value.pair != null) null else value.invite ?: view.invitation?.takeIf { it.valid() }
         val changed = value != view.snapshot || offer != view.invitation
         if (!keep) draftJob?.cancel()
-        if (pairChanged) searchVersion++
+        if (resetPages) searchVersion++
         weekly = weekly.filter { it.key.author == value.me.id && it.key.pairId == value.pair?.id }
         val step = when {
             value.me.name.isEmpty() -> Step.Name
@@ -160,10 +161,10 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
                 email = "", codeRequested = false, offline = false,
                 draft = if (keep) it.draft else "", pending = keep && it.pending,
                 voice = if (keep) it.voice else null,
-                history = if (pairChanged) emptyList() else it.history,
-                next = if (pairChanged) null else it.next,
+                history = if (resetPages) emptyList() else it.history,
+                next = if (resetPages) null else it.next,
                 search = if (pairChanged) "" else it.search, favouritesOnly = !pairChanged && it.favouritesOnly,
-                loadingHistory = !pairChanged && it.loadingHistory,
+                loadingHistory = !resetPages && it.loadingHistory,
                 message = if (it.offline) null else it.message)
         }
         if (changed) persist()
@@ -221,6 +222,8 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
 
     suspend fun perform(op: Operation, arguments: Map<String, String> = emptyMap()) = action {
         val current = session ?: return@action
+        if (arguments.containsKey("pair") && arguments["pair"] != view.snapshot?.pair?.id)
+            throw ServiceFailure("pair_changed")
         val args = arguments.toMutableMap()
         view.snapshot?.pair?.let { args["pair"] = it.id }
         if (op == Operation.CancelInvite) {

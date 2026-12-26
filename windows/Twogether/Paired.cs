@@ -135,13 +135,18 @@ public partial class MainWindow
         else
         {
             Label(me.Name + " & " + pair.Partner, 34, title: true);
-            Label("Paired on " + pair.Since.LocalDateTime.ToString("D"));
+            Label("Paired on " + pair.StartDay.ToString("D"));
             Label("Your shared day resets at midnight in " + pair.Zone + ".", 15, "Muted");
             if (pair.Streak > 0) Label(pair.Streak + (pair.Streak == 1 ? " day" : " days") + " of notes together.", color: "Teal");
+            if (state.Today is { } today) VisitOptions(pair, today);
         }
         var first = Field("First name", me.Name);
         var zone = Field("Time zone for future invitations", me.Zone);
         ActionButton("Save profile", () => Change("profile", new { name = first.Text, zone = zone.Text }, Screen.Us));
+        var spanish = me.Language == "es";
+        Label("Question language", 15, "Muted");
+        ActionButton(spanish ? "Read questions in English" : "Read questions in Spanish",
+            () => Change("language", new { language = spanish ? "en" : "es" }, Screen.Us));
         ActionButton(dark ? "Use light appearance" : "Use dark appearance", () =>
         {
             dark = !dark;

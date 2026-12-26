@@ -219,6 +219,30 @@ class LocalJourneyTest {
             tap("Done", scroll = false)
             tap("Us", scroll = false)
             waitFor("Edit my name")
+            if (turn == 1) {
+                tap("Plan a visit")
+                tap("Save for both", scroll = false)
+                waitFor("Change date")
+                stable()
+                assertEquals(key.day, state().snapshot?.pair?.visit)
+                capture("visit")
+                fun language(label: String, code: String) {
+                    app.onNodeWithText(label).performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+                    // Drive the UI until the server-confirmed selection is visible.
+                    app.waitUntil(timeoutMillis = 12000) {
+                        app.onAllNodes(hasText(label) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    stable()
+                    assertEquals(code, state().snapshot?.me?.language)
+                    assertEquals(key, state().snapshot?.key)
+                }
+                language("Español", "es")
+                capture("language-action")
+                assertTrue(state().snapshot?.today?.question?.contains("¿") == true)
+                language("English", "en")
+            } else {
+                assertNull(state().snapshot?.pair?.visit)
+            }
             val personal = runBlocking { model.letters.personalExport(me.user.id,key.pair) }
             val json = requireNotNull(personal).decodeToString()
             assertTrue(json.contains("rosemary"))

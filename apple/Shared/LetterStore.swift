@@ -159,6 +159,7 @@ final class LetterStore {
         let was = draftKey
         let changedPair = snapshot?.pair?.id != value.pair?.id
         let changed = value != snapshot
+        if value.me.language != snapshot?.me.language { resetHistory() }
         if changedPair {
             section = .today
             resetHistory()
@@ -276,6 +277,10 @@ final class LetterStore {
     @discardableResult
     func perform(_ op: TwogetherKit.Operation, _ arguments: [String: String] = [:]) async -> Bool {
         guard !busy, let session else { return false }
+        if let requested = arguments["pair"], requested != snapshot?.pair?.id {
+            report(ServiceError("pair_changed"))
+            return false
+        }
         revision += 1
         busy = true
         defer { busy = false }
@@ -294,7 +299,7 @@ final class LetterStore {
         } catch {
             report(error)
             if let code = (error as? ServiceError)?.code,
-               ["day_changed","pair_changed","already_sent","skipped","already_paired"].contains(code) {
+               ["day_changed","pair_changed","already_sent","skipped","already_paired","visit_changed"].contains(code) {
                 do { try apply(try await api.snapshot(Envelope(.state), as: session)) }
                 catch { report(error) }
             }

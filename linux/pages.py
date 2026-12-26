@@ -1,5 +1,6 @@
 """GTK screens. All service calls are serialized off the UI thread by the app."""
 from datetime import date
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from letters import Trouble, arguments, compose_week, local_time, local_zone, unlocked, write_export
 from stationery import Gdk, Gtk, action, box, entry, label, mark, note
@@ -60,6 +61,8 @@ class Pages:
             self.today(body)
         elif page == "memories":
             self.archive(body)
+        elif page == "visit":
+            self.visit_picker(body)
         elif page == "sunday":
             self.letter(body)
         elif page in ("us", "account"):
@@ -352,6 +355,49 @@ class Pages:
             self.perform(lambda: write_letter(path, text), lambda _: self.notice("Your copy has been saved."))
         picker.save(self.win, None, selected)
 
+    def visit_options(self, body, pair):
+        value = pair.get("visit")
+        panel = box(style="sheet", gap=8)
+        panel.append(label("Our next visit", "companion"))
+        if value:
+            planned = date.fromisoformat(value)
+            days = (planned - date.fromisoformat(self.book.state["today"]["id"])).days
+            panel.append(label("That date has passed" if days < 0 else "Today" if days == 0 else
+                               "One more sleep" if days == 1 else f"{days} days to go", "question"))
+            panel.append(hint(planned.strftime("%d %B %Y")))
+        panel.append(action("Change date" if value else "Plan a visit", lambda: self.navigate("visit")))
+        if value:
+            panel.append(action("Remove date", lambda: self.confirm(
+                "Remove for both", "This clears the date for both of you.",
+                lambda: self.change("visit", pair=pair["id"], expected=value, visit=""))))
+        body.append(panel)
+
+    def visit_picker(self, body):
+        from gi.repository import GLib
+        pair = self.book.state["pair"]
+        expected = pair.get("visit", "")
+        today = date.fromisoformat(self.book.state["today"]["id"])
+        initial = max(today, date.fromisoformat(expected) if expected else today)
+        calendar = Gtk.Calendar()
+        value = GLib.DateTime.new_local(initial.year, initial.month, initial.day, 12, 0, 0)
+        if hasattr(calendar, "set_date"):
+            calendar.set_date(value)
+        else:
+            calendar.select_day(value)
+        calendar.update_property([Gtk.AccessibleProperty.LABEL], ["Visit date"])
+        body.append(title("Our next visit"))
+        body.append(hint("Both of you will see this date. Count days together in " + pair["zone"] + "."))
+        body.append(calendar)
+        def accept():
+            chosen = calendar.get_date()
+            stamp = date(chosen.get_year(), chosen.get_month(), chosen.get_day_of_month())
+            if stamp < today:
+                self.notice(str(Trouble("visit_date")))
+                return
+            self.change("visit", pair=pair["id"], expected=expected, visit=stamp.isoformat())
+        body.append(primary("Save for both", accept))
+        body.append(action("Cancel", lambda: self.navigate("us")))
+
     def us(self, body):
         me = self.book.state["me"]
         pair = self.book.state.get("pair")
@@ -359,11 +405,16 @@ class Pages:
             body.append(mark())
         body.append(title(me["name"] + (" & " + pair["partner"] if pair else "")))
         if pair:
-            since = local_time(pair["since"]).strftime("%d %B %Y")
+            try:
+                zone = ZoneInfo(pair["zone"])
+            except ZoneInfoNotFoundError:
+                zone = ZoneInfo("UTC")
+            since = local_time(pair["since"]).astimezone(zone).strftime("%d %B %Y")
             body.append(hint(f"Together since {since}. Your day resets at midnight in {pair['zone']}."))
             if pair["streak"]:
                 days = "day" if pair["streak"] == 1 else "days"
                 body.append(label(f"{pair['streak']} {days} of notes together", "companion"))
+            self.visit_options(body, pair)
         else:
             body.append(action("Back to pairing", lambda: self.navigate("pair")))
         row, name = entry("First name", me["name"])
@@ -371,6 +422,10 @@ class Pages:
         row, zone = entry("Time zone for future invitations", me["zone"])
         body.append(row)
         body.append(primary("Save profile", lambda: self.change("profile", name=name.get_text(), zone=zone.get_text())))
+        spanish = me.get("language") == "es"
+        body.append(hint("Question language"))
+        body.append(action("Read questions in English" if spanish else "Read questions in Spanish",
+                           lambda: self.change("language", language="en" if spanish else "es")))
         modes = ["System", "Light", "Dark"]
         theme = Gtk.DropDown.new_from_strings(modes)
         theme.set_selected(modes.index(self.theme.mode))

@@ -9,8 +9,12 @@ public sealed record Session([property: JsonPropertyName("access_token")] string
     public override string ToString() => "Session (private)";
 }
 
-public sealed record Identity(string Id, string Name, string Zone);
-public sealed record Pair(string Id, string Partner, string Zone, DateTimeOffset Since, int Streak);
+public sealed record Identity(string Id, string Name, string Zone, string Language = "en");
+public sealed record Pair(string Id, string Partner, string Zone, DateTimeOffset Since, int Streak, DateOnly? Visit = null)
+{
+    [JsonIgnore] public DateOnly StartDay =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Since, TimeZoneInfo.FindSystemTimeZoneById(Zone)).DateTime);
+}
 public sealed record Invitation(string Code, DateTimeOffset Expires)
 {
     [JsonIgnore] public bool Valid => Expires > DateTimeOffset.UtcNow;
@@ -101,6 +105,8 @@ public sealed class ServiceException(string code) : Exception("Twogether could n
         "slow_down" => "Wait 15 minutes before trying again.",
         "day_changed" => "A new day has started. Yesterday’s draft wasn’t sent.",
         "pair_changed" => "Your connection changed. Refresh before trying again.",
+        "visit_changed" => "The date changed on another device. Check the current plan and try again.",
+        "visit_date" => "Choose today or a future date in your shared calendar.",
         "length" => "Please write between 1 and 1,500 characters.",
         "already_sent" => "An answer was already sent from another device.",
         "skip_closed" => "You can skip only before either of you answers.",

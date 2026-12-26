@@ -184,6 +184,21 @@ def journey():
     tap("Us")
     yield
     capture("us-light")
+    tap("Plan a visit")
+    yield
+    assert all_of(Gtk.Calendar)
+    capture("visit-picker")
+    tap("Save for both")
+    yield
+    assert app.active_page == "us" and app.book.state["pair"]["visit"] == args["day"]
+    assert peer_api.state(peer)["pair"]["visit"] == args["day"]
+    capture("visit-shared")
+    tap("Read questions in Spanish")
+    yield
+    assert "¿" in app.book.state["today"]["question"] and "¿" not in peer_api.state(peer)["today"]["question"]
+    tap("Read questions in English")
+    yield
+    print("GTK shared visit calendar and independent question language passed.")
     all_of(Gtk.DropDown)[0].set_selected(2)
     yield
     tap("Today")

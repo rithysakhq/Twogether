@@ -76,7 +76,7 @@ struct RootView: View {
             } else if store.snapshot?.pair == nil {
                 Pairing(store: store)
             } else {
-                destinations
+                destinations.id(store.snapshot?.pair?.id)
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.step)

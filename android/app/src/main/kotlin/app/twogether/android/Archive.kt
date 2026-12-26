@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import app.twogether.core.*
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
@@ -19,7 +20,7 @@ fun Memories(model: LetterViewModel, state: LetterState, sunday: () -> Unit) {
     val pair = state.snapshot?.pair ?: return
     var query by remember { mutableStateOf(state.search) }
     var favourites by remember { mutableStateOf(state.favouritesOnly) }
-    LaunchedEffect(query, favourites, pair.id) {
+    LaunchedEffect(query, favourites, pair.id, state.snapshot?.me?.language) {
         if (query.isNotBlank()) delay(260)
         model.letters.loadHistory(query, favourites)
     }
@@ -70,9 +71,11 @@ fun Us(model: LetterViewModel, state: LetterState) {
     LetterPage {
         Mark()
         Text(snapshot.me.name + " & " + pair.partner, style = MaterialTheme.typography.headlineLarge)
-        Detail("Paired on " + localTime(Instant.parse(pair.since)))
+        val since = Instant.parse(pair.since).atZone(ZoneId.of(pair.zone)).toLocalDate()
+        Detail("Paired on " + CivilDate.display(since.toString()))
         Detail("Your shared day resets at midnight in " + city(pair.zone) + ".")
         if (pair.streak > 0) Detail(pair.streak.toString() + if (pair.streak == 1) " day of notes together" else " days of notes together")
+        VisitPanel(model, state, snapshot, pair)
         HorizontalDivider()
         ProfileControls(model, state)
         DisplayControls(model)

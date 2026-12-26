@@ -4,6 +4,7 @@ public struct Identity: Codable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let zone: String
+    public let language: String?
 }
 
 public struct Pair: Codable, Equatable, Sendable {
@@ -12,6 +13,7 @@ public struct Pair: Codable, Equatable, Sendable {
     public let zone: String
     public let since: String
     public let streak: Int
+    public let visit: String?
 }
 
 public struct Invitation: Codable, Equatable, Sendable {
@@ -33,6 +35,7 @@ public struct Snapshot: Codable, Equatable, Sendable {
     public func validated(for session: Session) throws -> Self {
         guard me.id == session.user.id, (pair == nil) == (today == nil) else { throw ServiceError.invalid }
         if let day = today, !day.consistent { throw ServiceError.invalid }
+        if let visit = pair?.visit, CivilDate.parse(visit) == nil { throw ServiceError.invalid }
         return self
     }
 }
@@ -54,7 +57,7 @@ public struct Session: Codable, Equatable, Sendable {
 
 public enum Operation: String, Sendable, Codable {
     case state, profile, invite, cancelInvite, join, answer, skip, history
-    case react, favourite, unpair, delete, export, audio
+    case react, favourite, unpair, delete, export, audio, language, visit
 }
 
 public struct Envelope: Encodable, Sendable {
@@ -88,6 +91,8 @@ public struct ServiceError: LocalizedError, Sendable, Equatable {
         case "skip_closed": "You can skip only before either of you answers."
         case "skipped": "You both chose to skip today."
         case "length": "Write between 1 and 1,500 characters, or add a voice note."
+        case "visit_changed": "The date changed on another device. Check the new plan and try again."
+        case "visit_date": "Choose today or a future date in your shared time zone."
         case "timezone": "Choose a time zone from the list."
         case "locked": "This opens after both of you have answered."
         case "audio_invalid": "That recording couldn’t be read. Try a shorter note."

@@ -204,6 +204,15 @@ final class LocalPairJourney: XCTestCase {
             tab("Us")
             try capture("us-\(turn)")
             _ = try await read("checked-\(turn)")
+            if turn == 1 {
+                XCTAssertTrue(app.buttons["Change date"].waitForExistence(timeout: 18))
+                try capture("shared-visit")
+                tap("Remove date")
+                tap("Remove for both")
+                XCTAssertTrue(app.buttons["Plan a visit"].waitForExistence(timeout: 10))
+            } else {
+                XCTAssertTrue(app.buttons["Plan a visit"].exists)
+            }
             tap("unpair-start")
             tap("Unpair both accounts")
             XCTAssertTrue(app.buttons["Create an invitation"].waitForExistence(timeout: 12))

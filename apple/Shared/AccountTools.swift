@@ -115,6 +115,17 @@ struct ProfileEditor: View {
             }
             Text("Applies to future invitations you create. Your current shared day stays the same.")
                 .font(.subheadline).foregroundStyle(Paper.muted)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Question language").font(.headline)
+                Picker("Question language", selection: Binding(get: { profile.language ?? "en" }, set: { language in
+                    Task { await store.perform(.language, ["language": language]) }
+                })) {
+                    Text("English").tag("en")
+                    Text("Español").tag("es")
+                }.labelsHidden().pickerStyle(.segmented).disabled(store.busy)
+                Text("Only your questions change. Both notes stay in the words you wrote.")
+                    .font(.subheadline).foregroundStyle(Paper.muted)
+            }
         }
     }
 }

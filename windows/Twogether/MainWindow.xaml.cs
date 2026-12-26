@@ -107,7 +107,7 @@ public partial class MainWindow : Window
         {
             if (error.Code == "signed_out") Clear();
             if (error.Code == "offline") offline = true;
-            if (error.Code is "day_changed" or "pair_changed" or "already_sent")
+            if (error.Code is "day_changed" or "pair_changed" or "already_sent" or "visit_changed")
             {
                 try { await Refresh(); } catch (ServiceException) { }
             }
@@ -194,6 +194,11 @@ public partial class MainWindow : Window
     private void Apply(Snapshot next, Screen? destination = null)
     {
         bool newPair = state?.Pair?.Id != next.Pair?.Id;
+        if (state?.Me.Language != next.Me.Language)
+        {
+            memories.Clear(); cursor = null;
+            ClearLetter();
+        }
         state = next;
         if (newPair)
         {
