@@ -35,6 +35,7 @@ data class LetterState(
     val step: Step = Step.Welcome,
     val snapshot: Snapshot? = null,
     val invitation: Invitation? = null,
+    val incomingCode: String? = null,
     val name: String = "",
     val email: String = "",
     val codeRequested: Boolean = false,
@@ -107,6 +108,18 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         if (!view.busy) set { it.copy(step = step, message = null) }
     }
 
+    fun receiveInvitation(url: String) {
+        val offered = InviteInput.link(url) ?: return
+        if (view.snapshot?.pair != null) {
+            notice(ServiceFailure("already_paired").guidance)
+            return
+        }
+        set { it.copy(incomingCode = offered,
+            message = if (session == null) "Sign in to review the invitation." else null) }
+    }
+
+    fun consumeInvitation() = set { it.copy(incomingCode = null) }
+
     fun dismiss() = set { it.copy(message = null) }
 
     fun notice(message: String) = set { it.copy(message = message) }
@@ -160,6 +173,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         }
         set {
             it.copy(step = step, snapshot = value, invitation = offer, name = value.me.name,
+                incomingCode = if (value.pair == null) it.incomingCode else null,
                 email = "", codeRequested = false, offline = false,
                 draft = if (keep) it.draft else "", pending = keep && it.pending,
                 voice = if (keep) it.voice else null,

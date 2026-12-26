@@ -14,7 +14,7 @@ struct Pairing: View {
             Eyebrow("A place for two")
             Text("Welcome, \(store.name).").font(Paper.question)
             if joining {
-                Text("Enter the ten characters your partner shared.").foregroundStyle(Paper.muted)
+                Text("Check that this code came from your partner. You’ll pair when you confirm below.").foregroundStyle(Paper.muted)
                 TextField("Invitation code", text: $store.code)
                     #if os(iOS)
                     .textInputAutocapitalization(.characters)
@@ -22,9 +22,13 @@ struct Pairing: View {
                     .autocorrectionDisabled().fontDesign(.monospaced).entryField()
                     .accessibilityLabel("Invitation code")
                 Primary("Pair with my partner", busy: store.busy) {
-                    Task { await store.perform(.join, ["code": store.code]) }
-                }.disabled(store.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                QuietButton("Back") { joining = false }
+                    guard let code = InviteInput.manual(store.code) else { return }
+                    Task { await store.perform(.join, ["code": code]) }
+                }.disabled(InviteInput.manual(store.code) == nil)
+                if !store.code.isEmpty && InviteInput.manual(store.code) == nil {
+                    Hint("Use the ten letters and numbers in your invitation.", symbol: "info.circle")
+                }
+                QuietButton("Back") { store.code = ""; joining = false }
             } else {
                 if let invite = store.invitation, invite.valid {
                     VStack(alignment: .leading, spacing: 16) {
@@ -63,6 +67,14 @@ struct Pairing: View {
                 QuietButton("Your account") { preferences = true }
             }
             QuietButton("Sign out") { Task { await store.signOut() } }
+        }
+        .onChange(of: store.incomingCode, initial: true) { _, offered in
+            guard let offered else { return }
+            store.incomingCode = nil
+            store.code = offered
+            example = false
+            preferences = false
+            joining = true
         }
         .sheet(isPresented: $preferences) {
             NavigationStack {

@@ -1,6 +1,7 @@
 package app.twogether.android
 
 import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) route(intent)
         // Secure the task switcher as well as the active surface.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         lifecycleScope.launch {
@@ -53,6 +55,17 @@ class MainActivity : ComponentActivity() {
             val state by model.letters.state.collectAsStateWithLifecycle()
             LetterTheme(theme) { LetterApp(model, state) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        route(intent)
+    }
+
+    private fun route(delivery: Intent?) {
+        if (!Demo.enabled || delivery?.action != Intent.ACTION_VIEW) return
+        delivery.dataString?.let(model.letters::receiveInvitation)
+        setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
     }
 
     override fun onStop() {

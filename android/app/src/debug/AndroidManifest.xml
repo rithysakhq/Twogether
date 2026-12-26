@@ -2,5 +2,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <application android:networkSecurityConfig="@xml/local_transport" />
+    <application android:networkSecurityConfig="@xml/local_transport">
+        <activity android:name="app.twogether.android.MainActivity" android:launchMode="singleTop">
+            <!-- Reserved test host only. Enable verification after installing a real association. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="twogether.example.test" android:path="/invite" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

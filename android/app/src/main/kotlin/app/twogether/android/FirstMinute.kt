@@ -154,7 +154,21 @@ fun Pairing(model: LetterViewModel, state: LetterState) {
     var preview by rememberSaveable { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current
-    BackHandler(joining || preview || preferences) { joining = false; preview = false; preferences = false }
+    LaunchedEffect(state.incomingCode) {
+        state.incomingCode?.let {
+            input = it
+            joining = true
+            preferences = false
+            preview = false
+            model.letters.consumeInvitation()
+        }
+    }
+    BackHandler(joining || preview || preferences) {
+        input = ""
+        joining = false
+        preview = false
+        preferences = false
+    }
     if (preferences) {
         LetterPage {
             Quiet("Back to pairing") { preferences = false }
@@ -178,14 +192,18 @@ fun Pairing(model: LetterViewModel, state: LetterState) {
         val invite = state.invitation?.takeIf { it.valid() }
         when {
             joining -> {
-                Text("Enter the ten characters your partner shared.")
-                OutlinedTextField(input, { input = it.take(20) }, Modifier.fillMaxWidth(),
+                Text("Check that this code came from your partner. You’ll pair when you confirm below.")
+                val normalized = InviteInput.manual(input)
+                OutlinedTextField(input, { input = it.take(97) }, Modifier.fillMaxWidth(),
+                    isError = input.isNotBlank() && normalized == null,
                     label = { Text("Invitation code") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
-                Action(stringResource(R.string.pair), enabled = input.isNotBlank(), busy = state.busy) {
-                    model.run { perform(Operation.Join, mapOf("code" to input)) }
+                if (input.isNotBlank() && normalized == null)
+                    Detail("Use the ten letters and numbers in your invitation.")
+                Action(stringResource(R.string.pair), enabled = normalized != null, busy = state.busy) {
+                    normalized?.let { model.run { perform(Operation.Join, mapOf("code" to it)) } }
                 }
-                Quiet("Back") { joining = false }
+                Quiet("Back") { input = ""; joining = false }
             }
             invite != null -> {
                 PaperSurface {

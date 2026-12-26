@@ -137,9 +137,16 @@ class LocalJourneyTest {
             mode = if (turn == 1) "Light" else "Dark"
             capture("pair-" + turn)
             val invite = read("invite-" + turn)
-            tap("Enter a partner’s code")
-            waitFor("Pair with my partner")
-            type(invite)
+            if (turn == 1) {
+                app.runOnIdle { model.letters.receiveInvitation(InviteInput.prefix + invite) }
+                waitFor("Pair with my partner")
+                assertNull(state().snapshot?.pair)
+                assertFalse(requireNotNull(store.saved).contains(invite))
+            } else {
+                tap("Enter a partner’s code")
+                waitFor("Pair with my partner")
+                type(invite)
+            }
             tap("Pair with my partner")
             waitFor("Send my note")
             stable()

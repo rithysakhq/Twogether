@@ -46,6 +46,7 @@ final class LetterStore {
     var otp = ""
     var zone = TimeZone.current.identifier.contains("/") ? TimeZone.current.identifier : "UTC"
     var code = ""
+    var incomingCode: String?
     var search = ""
     var favouritesOnly = false
     var draft = ""
@@ -87,6 +88,16 @@ final class LetterStore {
 
     func go(_ next: Step) {
         if !busy { message = nil; step = next }
+    }
+
+    func receiveInvitation(_ url: URL) {
+        guard LetterService.enabled, let value = InviteInput.link(url.absoluteString) else { return }
+        guard snapshot?.pair == nil else {
+            message = ServiceError("already_paired").localizedDescription
+            return
+        }
+        incomingCode = value
+        if session == nil { message = "Sign in to review the invitation." }
     }
 
     func requestCode() async {
@@ -178,6 +189,7 @@ final class LetterStore {
         }
         step = value.me.name.isEmpty ? .profile : .signedIn
         if value.pair != nil {
+            incomingCode = nil
             if invitation != nil { try vault.remove(key("invite")) }
             invitation = nil
         } else if let invite = value.invite {
@@ -439,6 +451,7 @@ final class LetterStore {
         otp = ""
         name = ""
         code = ""
+        incomingCode = nil
         draft = ""
         pending = false
         offline = false

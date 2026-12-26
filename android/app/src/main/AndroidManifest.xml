@@ -8,7 +8,7 @@
         android:theme="@style/Theme.Twogether"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true">
-        <activity android:name=".MainActivity" android:exported="true"
+        <activity android:name="app.twogether.android.MainActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

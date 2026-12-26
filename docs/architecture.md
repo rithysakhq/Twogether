@@ -45,6 +45,8 @@ The service is the privacy boundary. A first response, an unrelated account or a
 
 This table describes implemented paths. [Runtime evidence and checks](verification.md) have a narrower scope. Interface copy is English. Export includes the owner's current notes and voice indicators. A copy explicitly exported or shared is outside Twogether's protections. No subscription, production push or public web endpoint is enabled. The private service enforces access on the server. It does not provide end-to-end encryption.
 
+See [device integrations](device-integration.md) for the invitation review flow and the domain verification checklist.
+
 ## Historical decisions
 
 The earlier package entered Expo Router. Its tab screens used simulated pairing and a response model different from the richer screens in the alternate application entry point. This branch keeps the useful behaviors in one contract. None of the old login shortcuts, alternate routers, public recording links or subscription placeholders are launch paths. Preserve the older commits when reviewing the [data transition](transition.md).

@@ -54,6 +54,10 @@ struct RootView: View {
             } else { await store.refresh() }
             await store.poll()
         }
+        .onOpenURL { store.receiveInvitation($0) }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL { store.receiveInvitation(url) }
+        }
         .onChange(of: store.section) { _, section in
             store.sound.stop()
             selected = section.rawValue
