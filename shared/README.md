@@ -4,4 +4,4 @@
 
 The visual assets here are the original two-letter mark. Rebuild the PNGs from the repository root with `swift tools/DrawNotes.swift` on macOS. The source uses Core Graphics only.
 
-The invitation cases in `invites-v1.json` check the single accepted HTTPS route and rejected lookalikes. They cannot grant access to a pair. `sunday-v1.json` checks the order and composition of private weekly drafts.
+The invitation cases in `invites-v1.json` check the single accepted HTTPS route and rejected lookalikes. They cannot grant access to a pair. `reminder-v1.json` checks time bounds and rejection of stale taps. `sunday-v1.json` checks the order and composition of private weekly drafts.

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct TwogetherMac: App {
     @State private var store = LetterStore()
+    init() { ReminderRouter.shared.install() }
     var body: some Scene {
         Window("Twogether", id: "letters") {
             LetterWindow(store: store).frame(minWidth: 640, minHeight: 540)

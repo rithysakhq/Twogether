@@ -26,7 +26,9 @@ class LetterViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
     private val appearance = application.getSharedPreferences("display", 0)
     val theme = MutableStateFlow(appearance.getString("theme", null) ?: "System")
-    val letters = LetterController(api, vault, viewModelScope)
+    val letters = LetterController(api, vault, viewModelScope,
+        if (Demo.enabled) AlarmDevice(application) else null)
+    val reminderTap = MutableStateFlow<String?>(null)
     init { viewModelScope.launch { letters.start() } }
 
     fun chooseTheme(value: String) {
@@ -53,6 +55,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by model.theme.collectAsStateWithLifecycle()
             val state by model.letters.state.collectAsStateWithLifecycle()
+            val tap by model.reminderTap.collectAsStateWithLifecycle()
+            LaunchedEffect(tap, state.starting, state.busy) {
+                val ticket = tap ?: return@LaunchedEffect
+                if (!state.starting && !state.busy) {
+                    model.reminderTap.value = null
+                    model.run { followReminder(ticket) }
+                }
+            }
             LetterTheme(theme) { LetterApp(model, state) }
         }
     }
@@ -63,8 +73,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun route(delivery: Intent?) {
-        if (!Demo.enabled || delivery?.action != Intent.ACTION_VIEW) return
-        delivery.dataString?.let(model.letters::receiveInvitation)
+        if (!Demo.enabled || delivery == null) return
+        when (delivery.action) {
+            Intent.ACTION_VIEW -> delivery.dataString?.let(model.letters::receiveInvitation)
+            OPEN_QUESTION -> delivery.getStringExtra("ticket")?.takeIf { it.length == 36 }?.let {
+                model.reminderTap.value = it
+            }
+            else -> return
+        }
         setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
     }
 

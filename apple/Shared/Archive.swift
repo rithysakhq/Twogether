@@ -71,6 +71,7 @@ struct Us: View {
                 }
                 VisitPanel(store: store, state: state, pair: pair)
                 Divider()
+                if LetterService.enabled { PersonalReminder(store: store) }
                 ProfileEditor(store: store)
                 Picker("Appearance", selection: $appearance) {
                     ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }

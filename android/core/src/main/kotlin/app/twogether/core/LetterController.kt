@@ -1,6 +1,7 @@
 package app.twogether.core
 
 import java.time.ZoneId
+import java.time.Instant
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +27,7 @@ interface Vault {
     val invite: Invitation?,
     val draft: PrivateDraft?,
     val weekly: List<SundayDraft> = emptyList(),
+    val reminder: ReminderTicket? = null,
 )
 
 data class LetterState(
@@ -36,6 +38,8 @@ data class LetterState(
     val snapshot: Snapshot? = null,
     val invitation: Invitation? = null,
     val incomingCode: String? = null,
+    val reminder: ReminderTicket? = null,
+    val openToday: Boolean = false,
     val name: String = "",
     val email: String = "",
     val codeRequested: Boolean = false,
@@ -55,7 +59,12 @@ data class LetterState(
 
 /** Calls from the lifecycle-aware owner run on the main dispatcher.
  * Never save credentials, names or drafts into Android's SavedStateHandle. */
-class LetterController(private val api: Letters, private val vault: Vault, private val scope: CoroutineScope) {
+class LetterController(
+    private val api: Letters,
+    private val vault: Vault,
+    private val scope: CoroutineScope,
+    private val device: ReminderDevice? = null,
+) {
     private val mutable = MutableStateFlow(LetterState())
     val state = mutable.asStateFlow()
     private val view get() = mutable.value
@@ -75,7 +84,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         val current = session ?: return null
         val open = view.snapshot?.takeIf { it.today?.state == Phase.Open && it.me.id == current.user.id }
         val draft = open?.key?.let { PrivateDraft(it, view.draft, view.pending, view.voice) }
-        return Wire.format.encodeToString(LocalState(current, open, view.invitation, draft, weekly))
+        return Wire.format.encodeToString(LocalState(current, open, view.invitation, draft, weekly, view.reminder))
     }
 
     suspend fun persist() {
@@ -95,7 +104,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
                 val open = local.open?.validated(local.session)?.takeIf { it.today?.state == Phase.Open }
                 val draft = local.draft?.takeIf { it.key == open?.key }
                 set { it.copy(step = if (open == null) Step.Email else Step.Home,
-                    snapshot = open, name = open?.me?.name.orEmpty(), invitation = local.invite?.takeIf { i -> i.valid() },
+                    snapshot = open, reminder = local.reminder, name = open?.me?.name.orEmpty(), invitation = local.invite?.takeIf { i -> i.valid() },
                     draft = draft?.text.orEmpty(), pending = draft?.pending ?: false, voice = draft?.voice) }
                 refresh()
             }
@@ -162,7 +171,11 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         val offer = if (value.pair != null) null else value.invite ?: view.invitation?.takeIf {
             it.valid() && it.id != null && it.id == value.invitationId
         }
-        val changed = value != view.snapshot || offer != view.invitation
+        val reminder = view.reminder?.takeIf {
+            it.person == value.me.id && it.window.current(value, defaultTimeZone(), Instant.now())
+        }
+        if (reminder == null && view.reminder != null) device?.cancel()
+        val changed = value != view.snapshot || offer != view.invitation || reminder != view.reminder
         if (!keep) draftJob?.cancel()
         if (resetPages) searchVersion++
         weekly = weekly.filter { it.key.author == value.me.id && it.key.pairId == value.pair?.id }
@@ -173,6 +186,7 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         }
         set {
             it.copy(step = step, snapshot = value, invitation = offer, name = value.me.name,
+                reminder = reminder, openToday = !pairChanged && it.openToday,
                 incomingCode = if (value.pair == null) it.incomingCode else null,
                 email = "", codeRequested = false, offline = false,
                 draft = if (keep) it.draft else "", pending = keep && it.pending,
@@ -332,7 +346,52 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         finally { if (ticket == searchVersion) set { it.copy(loadingHistory = false) } }
     }
 
+    suspend fun arrangeReminder(choice: ReminderChoice, permission: suspend () -> Boolean) = action {
+        val current = session ?: return@action
+        val state = view.snapshot ?: return@action
+        if (view.reminder != null || device == null || view.offline) throw ServiceFailure("reminder_closed")
+        val ticket = api.reminder(choice, state, current)
+        if (!permission()) throw ServiceFailure("reminder_denied")
+        val latest = api.snapshot(current)
+        apply(latest)
+        val now = Instant.now()
+        if (current != session || !ticket.window.current(latest, defaultTimeZone(), now) || ticket.window.fire <= now)
+            throw ServiceFailure("reminder_closed")
+        set { it.copy(reminder = ticket) }
+        try {
+            vaultLock.withLock { vault.write(currentStorage()) }
+            device.schedule(ticket)
+        } catch (error: Exception) {
+            device.cancel()
+            set { it.copy(reminder = null) }
+            withContext(NonCancellable) { persist() }
+            if (error is CancellationException || error is ServiceFailure) throw error
+            throw ServiceFailure("reminder_failed")
+        }
+    }
+
+    suspend fun cancelReminder() {
+        if (view.reminder == null) return
+        device?.cancel()
+        set { it.copy(reminder = null) }
+        persist()
+    }
+
+    suspend fun followReminder(id: String) = action {
+        val current = session ?: return@action
+        val ticket = view.reminder?.takeIf { it.id == id } ?: return@action
+        val latest = api.snapshot(current)
+        apply(latest)
+        if (ticket.accepts(id, latest, defaultTimeZone(), Instant.now())) {
+            cancelReminder()
+            set { it.copy(openToday = true) }
+        }
+    }
+
+    fun handledReminder() = set { it.copy(openToday = false) }
+
     private suspend fun clear() {
+        if (view.reminder != null) device?.cancel()
         revision++
         searchVersion++
         draftJob?.cancel()
@@ -399,4 +458,16 @@ class LetterController(private val api: Letters, private val vault: Vault, priva
         clear()
         if (current != null) api.signOut(current)
     }
+}
+
+/** Background delivery checks the encrypted binding and a fresh authenticated
+ * projection. No local session, reachable service or current question means silence. */
+suspend fun reminderForDelivery(vault: Vault, api: Letters, identifier: String): ReminderWindow? {
+    suspend fun read() = vault.read()?.let { Wire.format.decodeFromString<LocalState>(it) }
+    val local = read() ?: return null
+    val ticket = local.reminder ?: return null
+    if (!ticket.accepts(identifier, local.open, defaultTimeZone(), Instant.now())) return null
+    val snapshot = api.snapshot(local.session)
+    return if (read()?.reminder == ticket && ticket.accepts(identifier, snapshot, defaultTimeZone(), Instant.now()))
+        ticket.window else null
 }

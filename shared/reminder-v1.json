@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "state": {
+    "me": {
+      "id": "me",
+      "name": "May",
+      "zone": "America/Los_Angeles"
+    },
+    "pair": {
+      "id": "our-pair",
+      "partner": "Lee",
+      "zone": "Australia/Brisbane",
+      "since": "2026-12-01T00:00:00Z",
+      "streak": 0
+    },
+    "today": {
+      "id": "2026-12-27",
+      "prompt": "paper-01",
+      "question": "What small part of your day would you have saved for me?",
+      "reset": "2026-12-27T14:00:00Z",
+      "state": "open",
+      "favourite": false,
+      "skipRequested": false,
+      "partnerSkip": false
+    }
+  },
+  "window": {
+    "pairId": "our-pair",
+    "day": "2026-12-27",
+    "prompt": "paper-01",
+    "reset": "2026-12-27T14:00:00Z",
+    "zone": "America/Los_Angeles",
+    "fireAt": "2026-12-27T05:15:00Z",
+    "validUntil": "2026-12-27T06:00:00Z"
+  },
+  "cases": [
+    {
+      "now": "2026-12-27T05:14:59Z",
+      "valid": false
+    },
+    {
+      "now": "2026-12-27T05:15:00Z",
+      "valid": true
+    },
+    {
+      "now": "2026-12-27T05:59:59Z",
+      "valid": true
+    },
+    {
+      "now": "2026-12-27T06:00:00Z",
+      "valid": false
+    },
+    {
+      "now": "2026-12-27T14:00:00Z",
+      "valid": false
+    }
+  ]
+}

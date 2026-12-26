@@ -54,6 +54,11 @@ struct RootView: View {
             } else { await store.refresh() }
             await store.poll()
         }
+        .task(id: store.starting ? nil : ReminderRouter.shared.pending) {
+            guard !store.starting, let ticket = ReminderRouter.shared.pending else { return }
+            await store.followReminder(ticket)
+            if ReminderRouter.shared.pending == ticket { ReminderRouter.shared.pending = nil }
+        }
         .onOpenURL { store.receiveInvitation($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             if let url = activity.webpageURL { store.receiveInvitation(url) }

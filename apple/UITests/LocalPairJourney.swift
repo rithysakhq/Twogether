@@ -126,6 +126,15 @@ final class LocalPairJourney: XCTestCase {
                 XCTAssertFalse(text("rosemary").exists)
             }
             try capture("today-\(turn)")
+            if turn == 1 {
+                tab("Us")
+                tap("Personal reminder")
+                XCTAssertTrue(app.buttons["Set one reminder"].waitForExistence(timeout: 8))
+                try capture("reminder")
+                tap("Done")
+                tab("Today")
+                XCTAssertTrue(compose.waitForExistence(timeout: 8))
+            }
             fill(compose, with: "A warm loaf on the walk home")
             if turn == 1 {
                 try capture("typing")

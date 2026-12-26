@@ -14,3 +14,15 @@ The handler accepts the exact scheme, host, path and a single hexadecimal fragme
 4. Test a cold and warm launch, an invalid code, a link while signed out, a link while already paired and a link after expiration on both platforms. Test fallback on an unassociated device. Do not enable sharing public URLs until the tests pass.
 
 There is no registered public domain or release link entitlement in this project. The parser tests and app-level confirmation tests cannot verify OS domain association.
+
+## Personal reminder
+
+In a paired development build choose **Us → Personal reminder**. Set the device's quiet hours and pick a local clock time for an unanswered question. Press **Set one reminder** only if you want this device to ask for notification permission. The default is off. Permission denial leaves writing available. Open the same panel to cancel a pending reminder. The choice is one-time. No recurring server jobs or message delivery services are involved.
+
+The service checks membership, the question key, the caller's open state, the IANA time zone, local quiet hours and the shared reset. It returns the first valid upcoming instant and a bounded expiration. The app checks again after the permission prompt, including whether the user already answered somewhere else. The device stores the binding with the session in protected storage. An opaque ID is the only application data carried in the notification. Its fixed, passive copy contains no relationship content.
+
+- **Apple** uses [a local notification request](https://developer.apple.com/documentation/usernotifications/scheduling-a-notification-locally-from-your-app) with UTC date components, no sound and no repeat. The request is removed on observed cancellation, completion, expiration, relationship change or sign-out. The OS can defer delivery. A second device cannot retract an already queued local reminder while the first is asleep or disconnected. Revalidate the current state before routing any tap.
+- **Android** uses the [notification runtime permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) when applicable and [one inexact alarm](https://developer.android.com/develop/background-work/services/alarms/schedule). Only the Debug manifest contains the non-exported receiver. It checks the encrypted local ticket and requests a fresh snapshot before delivery. If a device sleeps past the window, goes offline, changes zones or loses its credentials, it stays silent. A reboot can clear the alarm. The feature has no exact delivery guarantee.
+- **Both** compare the tap ID, account, current relationship, prompt, civil date, local zone and expiration. A stale tap cannot show an old note. Only the current authenticated Today view may open. There is no route to privileged actions.
+
+The [time vectors](../shared/reminder-v1.json), SQL suite and injected test devices exercise boundary behavior without sending a real notification. System permission and delivery timing still require device review before release. Windows and Linux have no local scheduler in this version.

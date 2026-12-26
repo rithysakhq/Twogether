@@ -63,10 +63,17 @@ private fun PairedHome(model: LetterViewModel, state: LetterState) {
             restoreState = true
         }
     }
+    LaunchedEffect(state.openToday) {
+        if (state.openToday) {
+            open(Destination.Today)
+            model.letters.handledReminder()
+        }
+    }
+    val detail = selected == "Sunday" || selected == "Reminder"
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rail = maxWidth >= 650.dp
         Row(Modifier.fillMaxSize()) {
-            if (rail && selected != "Sunday") {
+            if (rail && !detail) {
                 NavigationRail(windowInsets = WindowInsets(0)) {
                     Spacer(Modifier.height(Spacing.gutter))
                     Mark(52)
@@ -85,9 +92,14 @@ private fun PairedHome(model: LetterViewModel, state: LetterState) {
                         Memories(model, state) { nav.navigate("Sunday") { launchSingleTop = true } }
                     }
                     composable("Sunday") { SundayEditor(model, state) { nav.popBackStack() } }
-                    composable(Destination.Us.name) { Us(model, state) }
+                    composable(Destination.Us.name) {
+                        Us(model, state) { nav.navigate("Reminder") { launchSingleTop = true } }
+                    }
+                    if (Demo.enabled) composable("Reminder") {
+                        PersonalReminder(model, state) { nav.popBackStack() }
+                    }
                 }
-                if (!rail && selected != "Sunday" && !WindowInsets.isImeVisible) {
+                if (!rail && !detail && !WindowInsets.isImeVisible) {
                     NavigationBar(windowInsets = WindowInsets(0)) {
                         Destination.entries.forEach { item ->
                             NavigationBarItem(selected = selected == item.name, onClick = { open(item) },

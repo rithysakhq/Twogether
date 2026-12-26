@@ -159,6 +159,17 @@ class LocalJourneyTest {
             write("joined-" + turn)
             capture("today-" + turn)
             if (turn == 1) {
+                tap("Us", scroll = false)
+                tap("Personal reminder")
+                waitFor("Set one reminder")
+                capture("reminder")
+                scale = 1.55f
+                capture("reminder-large")
+                scale = 1f
+                assertNull(shadowOf(app.activity).lastRequestedPermission)
+                tap("Back to Us")
+                tap("Today", scroll = false)
+                waitFor("Send my note")
                 scale = 1.55f
                 capture("today-large")
                 scale = 1f

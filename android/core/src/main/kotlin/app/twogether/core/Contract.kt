@@ -54,7 +54,7 @@ enum class Operation(val wire: String) {
     State("state"), Profile("profile"), Invite("invite"), CancelInvite("cancelInvite"),
     Join("join"), Answer("answer"), Skip("skip"), History("history"), React("react"),
     Favourite("favourite"), Unpair("unpair"), Delete("delete"), Export("export"), Audio("audio"),
-    Language("language"), Visit("visit")
+    Language("language"), Visit("visit"), Reminder("reminder")
 }
 
 class ServiceFailure(val code: String) : Exception(code) {
@@ -66,6 +66,11 @@ class ServiceFailure(val code: String) : Exception(code) {
         "slow_down" -> "Take a little break. Try again in 15 minutes."
         "self" -> "That’s your own code. Enter your partner’s instead."
         "invite_changed" -> "Your invitation changed on another device. Check the latest one before trying again."
+        "reminder_time" -> "Choose another time before the next question and two different quiet times."
+        "quiet_hours" -> "That time is inside your quiet hours. Choose a different time."
+        "reminder_closed" -> "This question is no longer open for reminders."
+        "reminder_denied" -> "Notifications are off. You can allow them in Settings whenever you like."
+        "reminder_failed" -> "We couldn’t set a reminder on this device. Please try again."
         "expired" -> "That invitation is no longer available. Ask for a fresh code."
         "already_paired" -> "One of you is already paired. No connections were changed."
         "pair_changed" -> "Your connection changed. Refresh to see who you’re paired with."

@@ -65,7 +65,7 @@ fun Memories(model: LetterViewModel, state: LetterState, sunday: () -> Unit) {
 }
 
 @Composable
-fun Us(model: LetterViewModel, state: LetterState) {
+fun Us(model: LetterViewModel, state: LetterState, reminder: () -> Unit) {
     val snapshot = state.snapshot ?: return
     val pair = snapshot.pair ?: return
     LetterPage {
@@ -77,6 +77,10 @@ fun Us(model: LetterViewModel, state: LetterState) {
         if (pair.streak > 0) Detail(pair.streak.toString() + if (pair.streak == 1) " day of notes together" else " days of notes together")
         VisitPanel(model, state, snapshot, pair)
         HorizontalDivider()
+        if (Demo.enabled) {
+            Quiet("Personal reminder", reminder)
+            state.reminder?.let { Detail("Set for " + localTime(it.window.fire) + " on this device.") }
+        }
         ProfileControls(model, state)
         DisplayControls(model)
         HorizontalDivider()

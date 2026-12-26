@@ -1,5 +1,6 @@
 package app.twogether.core
 
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import kotlin.test.*
@@ -35,6 +36,13 @@ class DraftTest {
             }
             if (offline) throw ServiceFailure("offline")
             when (op) {
+                Operation.Reminder -> {
+                    val key = requireNotNull(snapshot.key)
+                    val now = Instant.now()
+                    return Wire.format.encodeToJsonElement(ReminderWindow(key.pair, key.day, key.prompt,
+                        requireNotNull(snapshot.today).reset, defaultTimeZone(), now.plusSeconds(90).toString(),
+                        now.plusSeconds(180).toString())).jsonObject
+                }
                 Operation.Audio -> {
                     audioRequests++
                     return buildJsonObject { put("audio", audio ?: throw ServiceFailure("locked")) }
@@ -48,6 +56,43 @@ class DraftTest {
             }
             return Wire.format.encodeToJsonElement(snapshot).jsonObject
         }
+    }
+
+    @Test fun oneTimeAlertRequiresConsentAndClearsOnDeliveryOrSignOut() = runBlocking {
+        val api = TestService()
+        api.snapshot = api.snapshot.copy(today = api.open.copy(reset = Instant.now().plusSeconds(600).toString()))
+        val vault = Memory()
+        val alerts = object : ReminderDevice {
+            var posted: ReminderTicket? = null
+            override fun schedule(ticket: ReminderTicket) { posted = ticket }
+            override fun cancel() { posted = null }
+        }
+        val controller = LetterController(api, vault, this, alerts)
+        controller.start()
+        controller.verify("")
+        val choice = ReminderChoice(defaultTimeZone(), 1000, 1320, 480)
+        controller.arrangeReminder(choice) { false }
+        assertNull(alerts.posted)
+        assertEquals(ServiceFailure("reminder_denied").guidance, controller.state.value.message)
+        controller.arrangeReminder(choice) { true }
+        val scheduled = requireNotNull(alerts.posted)
+        val resumed = LetterController(api, vault, this, alerts)
+        resumed.start()
+        assertEquals(scheduled, resumed.state.value.reminder)
+        resumed.followReminder("old")
+        assertFalse(resumed.state.value.openToday)
+        assertNull(reminderForDelivery(vault, api, scheduled.id))
+        resumed.edit("A test note")
+        resumed.answer()
+        assertNull(alerts.posted)
+        assertNull(resumed.state.value.reminder)
+        api.snapshot = api.snapshot.copy(today = api.open.copy(reset = Instant.now().plusSeconds(600).toString()))
+        resumed.refresh()
+        resumed.arrangeReminder(choice) { true }
+        assertNotNull(alerts.posted)
+        resumed.signOut()
+        assertNull(alerts.posted)
+        assertNull(vault.data)
     }
 
     @Test fun rotateInvitationOnAnotherDevice() = runBlocking {

@@ -7,6 +7,15 @@ import XCTest
 /// real SwiftUI hierarchy offscreen, without launching the user's desktop app.
 @MainActor
 final class DesktopJourney: XCTestCase {
+    @MainActor final class Alerts: ReminderDevice {
+        var grant = false
+        var pending: ReminderTicket?
+        var cancellations = 0
+        func authorize() async throws -> Bool { grant }
+        func schedule(_ ticket: ReminderTicket) async throws { pending = ticket }
+        func cancel() { pending = nil; cancellations += 1 }
+    }
+
     struct Mail: Decodable { let token: String }
 
     private func capture(_ name: String, store: LetterStore, into directory: URL,
@@ -45,12 +54,13 @@ final class DesktopJourney: XCTestCase {
         let vault = PrivateVault(namespace: ".desktop-test." + UUID().uuidString, draftDirectory: protected)
         defer { try? FileManager.default.removeItem(at: protected) }
         let service = LetterService()
-        let desktop = LetterStore(api: service, vault: vault)
+        let alerts = Alerts()
+        let desktop = LetterStore(api: service, vault: vault, device: alerts)
         defer {
             if let id = desktop.session?.user.id {
                 try? vault.removeDraft(for: id + ".draft")
                 try? vault.removeDraft(for: id + ".week")
-                for item in ["day", "draft", "invite"] { try? vault.remove(id + "." + item) }
+                for item in ["day", "draft", "invite", "reminder"] { try? vault.remove(id + "." + item) }
             }
             try? vault.remove("session")
         }
@@ -112,6 +122,27 @@ final class DesktopJourney: XCTestCase {
         XCTAssertNil(desktop.incomingCode)
         desktop.message = nil
         XCTAssertTrue(joined)
+        var clock = Calendar(identifier: .gregorian)
+        clock.timeZone = try XCTUnwrap(TimeZone(identifier: LetterStore.localZone))
+        let future = Date().addingTimeInterval(180)
+        let minute = clock.component(.hour, from: future) * 60 + clock.component(.minute, from: future)
+        let choice = ReminderChoice(zone: LetterStore.localZone, minute: minute,
+                                    quietFrom: (minute + 100) % 1440, quietUntil: (minute + 300) % 1440)
+        let canSet = (desktop.snapshot?.today?.resetTime ?? .distantPast) > future
+        if canSet {
+            let denied = await desktop.arrangeReminder(choice)
+            XCTAssertEqual(denied, ServiceError("reminder_denied").localizedDescription)
+            XCTAssertNil(alerts.pending)
+            alerts.grant = true
+            let scheduled = await desktop.arrangeReminder(choice)
+            XCTAssertNil(scheduled)
+            XCTAssertNotNil(alerts.pending)
+            XCTAssertEqual(alerts.pending, desktop.reminder)
+            desktop.section = .us
+            await desktop.followReminder("stale")
+            XCTAssertEqual(desktop.section, .us)
+            desktop.section = .today
+        }
         XCTAssertEqual(desktop.snapshot?.pair?.zone, "Europe/London")
         let key = try XCTUnwrap(desktop.draftKey)
         try await capture("today-light", store: desktop, into: shots)
@@ -145,11 +176,18 @@ final class DesktopJourney: XCTestCase {
         XCTAssertNil(encrypted.range(of: Data(desktop.draft.utf8)))
         XCTAssertNil(encrypted.range(of: tone.prefix(20)))
         XCTAssertNil(encrypted.range(of: Data(tone.base64EncodedString().prefix(48).utf8)))
-        let resumed = LetterStore(api: service, vault: vault)
+        let resumed = LetterStore(api: service, vault: vault, device: alerts)
         await resumed.start()
         XCTAssertTrue(resumed.draft == desktop.draft)
         XCTAssertTrue(resumed.recording == clip)
+        if canSet { XCTAssertNotNil(resumed.reminder) }
         await resumed.submit()
+        if canSet {
+            XCTAssertNil(resumed.reminder)
+            XCTAssertNil(alerts.pending)
+            XCTAssertEqual(alerts.cancellations, 1)
+            XCTAssertNil(try vault.read(ReminderTicket.self, user.user.id + ".reminder"))
+        }
         XCTAssertEqual(resumed.snapshot?.today?.state, .waiting)
         XCTAssertNil(try vault.readDraft(for: user.user.id + ".draft"))
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: protected.path).isEmpty)

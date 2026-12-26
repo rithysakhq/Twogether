@@ -11,6 +11,7 @@
 		04EA3148B4CA173FEA8F5941 /* JourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012DDCDDF8F53CA01E81D491 /* JourneyTests.swift */; };
 		06150DFE4355B6C6A6AE96E9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4640975F23A625A78FBA01E0 /* RootView.swift */; };
 		061DBF73229EEC462F952EA3 /* SundayEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB725B84020AAFA87562A684 /* SundayEditor.swift */; };
+		067E27A09E2D252DC72EDF9A /* PersonalReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D7771A831AB59A5B72059 /* PersonalReminder.swift */; };
 		072DAE6C7A9B6AC8691B659B /* Colors.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D82949A70AA8639CC9E17EDB /* Colors.xcassets */; };
 		07E8AF70B3EA9A3D5D184EB5 /* PrivateVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A28250AEAD4C096C6A642C6 /* PrivateVault.swift */; };
 		0805EAFE3B5D90DD51D49FCC /* TwogetherApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290304B372CFECF52CE2EDC1 /* TwogetherApp.swift */; };
@@ -38,6 +39,7 @@
 		6C5B9F5586F0A8B7DF76F1D0 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B1397AD6B9564F9860FF9C4 /* Palette.swift */; };
 		6E4435F6301CBF1A9AA9D643 /* FirstMinute.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0DB2FB20EC1D306D1EB6839 /* FirstMinute.swift */; };
 		6F8576AD76C60B9833425C9F /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3171B23544E2B290075FCFF2 /* Pairing.swift */; };
+		780DCE688386BAA7EA5808BE /* PersonalReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D7771A831AB59A5B72059 /* PersonalReminder.swift */; };
 		7D6A667E0A9E3DA04DB60807 /* VisitPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392D456ED82D1578FCAF0F94 /* VisitPanel.swift */; };
 		7DE536077F09F6AD40C031E8 /* FirstMinute.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0DB2FB20EC1D306D1EB6839 /* FirstMinute.swift */; };
 		7FB89865B350408C47C58542 /* NoteSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25235E22860C55397E5B6535 /* NoteSound.swift */; };
@@ -58,6 +60,7 @@
 		D4417E3840686BED6EE1421E /* TwogetherKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5824E75F879EA2B2CCD70251 /* TwogetherKit */; };
 		D67344CE71D09DC022984060 /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3171B23544E2B290075FCFF2 /* Pairing.swift */; };
 		D7B586CE313DC361D53A184D /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B1397AD6B9564F9860FF9C4 /* Palette.swift */; };
+		DD3A555E1DF434A50D82B5B9 /* PersonalReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F7D7771A831AB59A5B72059 /* PersonalReminder.swift */; };
 		E0198D62DD85E45A02E29376 /* Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7DD33E1607569CC1A37EDDA3 /* Icons.xcassets */; };
 		E9AC14C993D2A11A510ABD0A /* SundayEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB725B84020AAFA87562A684 /* SundayEditor.swift */; };
 		EF181892469216B6D55FF312 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4640975F23A625A78FBA01E0 /* RootView.swift */; };
@@ -92,6 +95,7 @@
 		3298727067AA235925AF1E13 /* Twogether.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Twogether.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		392D456ED82D1578FCAF0F94 /* VisitPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisitPanel.swift; sourceTree = "<group>"; };
 		4640975F23A625A78FBA01E0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		4F7D7771A831AB59A5B72059 /* PersonalReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalReminder.swift; sourceTree = "<group>"; };
 		58CF870F3BC38EB0D54E24BF /* Archive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archive.swift; sourceTree = "<group>"; };
 		60E152C7B02286163E885AAF /* SyntheticTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticTone.swift; sourceTree = "<group>"; };
 		6BED642F34349972AFEC2D24 /* LocalPairJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPairJourney.swift; sourceTree = "<group>"; };
@@ -217,6 +221,7 @@
 				25235E22860C55397E5B6535 /* NoteSound.swift */,
 				3171B23544E2B290075FCFF2 /* Pairing.swift */,
 				1B1397AD6B9564F9860FF9C4 /* Palette.swift */,
+				4F7D7771A831AB59A5B72059 /* PersonalReminder.swift */,
 				8A28250AEAD4C096C6A642C6 /* PrivateVault.swift */,
 				4640975F23A625A78FBA01E0 /* RootView.swift */,
 				C74DD010CD8B046AF76F8572 /* Stationery.swift */,
@@ -487,6 +492,7 @@
 				BC11179A9EE35FCE7EDC1A45 /* NoteSound.swift in Sources */,
 				6F8576AD76C60B9833425C9F /* Pairing.swift in Sources */,
 				D7B586CE313DC361D53A184D /* Palette.swift in Sources */,
+				067E27A09E2D252DC72EDF9A /* PersonalReminder.swift in Sources */,
 				07E8AF70B3EA9A3D5D184EB5 /* PrivateVault.swift in Sources */,
 				EF181892469216B6D55FF312 /* RootView.swift in Sources */,
 				6682131D01B04D12C4CB0BCF /* Stationery.swift in Sources */,
@@ -510,6 +516,7 @@
 				0BC002AC70E3B77EB794C8D3 /* NoteSound.swift in Sources */,
 				F4ADEFFBCD1CDB106C61E06E /* Pairing.swift in Sources */,
 				6C5B9F5586F0A8B7DF76F1D0 /* Palette.swift in Sources */,
+				DD3A555E1DF434A50D82B5B9 /* PersonalReminder.swift in Sources */,
 				B41BF65BDBEA1762D6EEBDA5 /* PrivateVault.swift in Sources */,
 				06150DFE4355B6C6A6AE96E9 /* RootView.swift in Sources */,
 				1E7C8FF79251D6F710F84292 /* Stationery.swift in Sources */,
@@ -533,6 +540,7 @@
 				7FB89865B350408C47C58542 /* NoteSound.swift in Sources */,
 				D67344CE71D09DC022984060 /* Pairing.swift in Sources */,
 				6BE11F2C5D6AEDCAA7F7CFEF /* Palette.swift in Sources */,
+				780DCE688386BAA7EA5808BE /* PersonalReminder.swift in Sources */,
 				B580B52BEEA0A6E8315FB240 /* PrivateVault.swift in Sources */,
 				C740C9639D758510FB232447 /* RootView.swift in Sources */,
 				227C6416B72BAEDB756BD69C /* Stationery.swift in Sources */,

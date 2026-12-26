@@ -19,6 +19,12 @@ final class LetterStore {
 
     private let api: any Letters
     private let vault: PrivateVault
+    private let device: any ReminderDevice
+    private(set) var reminder: ReminderTicket?
+    static var localZone: String {
+        let name = TimeZone.autoupdatingCurrent.identifier
+        return name.contains("/") ? name : "UTC"
+    }
     private(set) var session: Session?
     private(set) var snapshot: Snapshot?
     private(set) var invitation: Invitation?
@@ -58,7 +64,9 @@ final class LetterStore {
     var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var validLength: Bool { draft.unicodeScalars.count <= 1500 }
 
-    init(api: any Letters = LetterService(), vault: PrivateVault = PrivateVault()) {
+    init(api: any Letters = LetterService(), vault: PrivateVault = PrivateVault(),
+         device: any ReminderDevice = LocalReminderDevice()) {
+        self.device = device
         self.api = api
         self.vault = vault
     }
@@ -70,6 +78,7 @@ final class LetterStore {
         do {
             guard let saved = try vault.read(Session.self, "session") else { return }
             session = saved
+            reminder = try vault.read(ReminderTicket.self, key("reminder"))
             weekly = try vault.unseal([SundayDraft].self, for: key("week")) ?? []
             if let cached = try vault.read(Snapshot.self, key("day")), cached.me.id == saved.user.id,
                cached.today?.state == .open {
@@ -182,6 +191,8 @@ final class LetterStore {
         }
         offline = false
         snapshot = value
+        if let reminder, reminder.person != value.me.id ||
+            !reminder.window.current(for: value, in: Self.localZone, now: Date()) { cancelReminder() }
         let retained = weekly.filter { $0.key.author == value.me.id && $0.key.pairId == value.pair?.id }
         if retained.count != weekly.count {
             weekly = retained
@@ -422,6 +433,61 @@ final class LetterStore {
         } catch { report(error) }
     }
 
+    func arrangeReminder(_ choice: ReminderChoice) async -> String? {
+        guard !busy, !offline, let session, let state = snapshot, reminder == nil else {
+            return ServiceError("reminder_closed").localizedDescription
+        }
+        busy = true
+        revision += 1
+        defer { busy = false }
+        do {
+            let ticket = try await api.reminder(choice, for: state, as: session)
+            guard try await device.authorize() else { throw ServiceError("reminder_denied") }
+            // Permission may have taken long enough to cross midnight or for
+            // another device to answer. Recheck before submitting anything.
+            let current = try await api.snapshot(Envelope(.state), as: session)
+            try apply(current)
+            guard self.session == session, ticket.window.current(for: current, in: Self.localZone, now: Date()),
+                  let fire = ticket.window.fire, Date() < fire else {
+                throw ServiceError("reminder_closed")
+            }
+            try vault.save(ticket, key("reminder"))
+            reminder = ticket
+            do { try await device.schedule(ticket) }
+            catch { cancelReminder(); throw error }
+            return nil
+        } catch {
+            let failure = error as? ServiceError ?? ServiceError("reminder_failed")
+            if failure == .offline || failure.code == "signed_out" { report(failure) }
+            return failure.code == "day_changed" ? ServiceError("reminder_closed").localizedDescription
+                                                : failure.localizedDescription
+        }
+    }
+
+    func cancelReminder() {
+        guard reminder != nil else { return }
+        device.cancel()
+        reminder = nil
+        do { try vault.remove(key("reminder")) }
+        catch { message = ServiceError("secure_storage").localizedDescription }
+    }
+
+    func followReminder(_ id: String) async {
+        guard !busy, let session, let ticket = reminder, id == ticket.id else { return }
+        let stamp = revision
+        do {
+            let current = try await api.snapshot(Envelope(.state), as: session)
+            guard stamp == revision, session == self.session, reminder?.id == id else { return }
+            try apply(current)
+            if ticket.accepts(id, state: current, zone: Self.localZone, now: Date()) {
+                section = .today
+                cancelReminder()
+            }
+        } catch {
+            if stamp == revision && !Task.isCancelled { report(error) }
+        }
+    }
+
     func signOut() async {
         guard let session, !busy else { return }
         clear()
@@ -433,6 +499,7 @@ final class LetterStore {
         saving?.cancel()
         message = nil
         sound.stop()
+        cancelReminder()
         recording = nil
         savingWeekly?.cancel()
         weekly = []

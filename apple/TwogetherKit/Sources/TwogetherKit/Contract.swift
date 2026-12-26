@@ -59,7 +59,7 @@ public struct Session: Codable, Equatable, Sendable {
 
 public enum Operation: String, Sendable, Codable {
     case state, profile, invite, cancelInvite, join, answer, skip, history
-    case react, favourite, unpair, delete, export, audio, language, visit
+    case react, favourite, unpair, delete, export, audio, language, visit, reminder
 }
 
 public struct Envelope: Encodable, Sendable {
@@ -86,6 +86,11 @@ public struct ServiceError: LocalizedError, Sendable, Equatable {
         case "slow_down": "Take a little break. Try again in 15 minutes."
         case "self": "That’s your own code. Enter your partner’s instead."
         case "invite_changed": "Your invitation changed on another device. Check the latest one before trying again."
+        case "reminder_time": "Choose another time before the next question and two different quiet times."
+        case "quiet_hours": "That time is inside your quiet hours. Choose a different time."
+        case "reminder_closed": "This question is no longer open for reminders."
+        case "reminder_denied": "Notifications are off. You can allow them in Settings whenever you like."
+        case "reminder_failed": "We couldn’t set a reminder on this device. Please try again."
         case "expired": "That invitation is no longer available. Ask for a fresh code."
         case "already_paired": "One of you is already paired. No connections were changed."
         case "pair_changed": "Your connection changed. Refresh to see who you’re paired with."
