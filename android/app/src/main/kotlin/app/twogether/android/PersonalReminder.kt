@@ -7,6 +7,7 @@ import android.os.Build
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,7 +28,8 @@ private fun ClockField(label: String, minute: Int, save: (Int) -> Unit) {
     val use24 = DateFormat.is24HourFormat(LocalContext.current)
     val formatted = if (use24) time.format(DateTimeFormatter.ofPattern("HH:mm"))
         else time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+    OutlinedButton(onClick = { show = true }, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text("$label · $formatted")
     }
     if (show) {

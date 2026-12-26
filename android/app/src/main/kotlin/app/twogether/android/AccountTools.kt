@@ -1,5 +1,7 @@
 package app.twogether.android
 
+import android.os.Build
+import androidx.compose.foundation.selection.toggleable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -78,12 +80,30 @@ fun ProfileControls(model: LetterViewModel, state: LetterState) {
 @Composable
 fun DisplayControls(model: LetterViewModel) {
     val theme by model.theme.collectAsStateWithLifecycle()
+    val large by model.largeReading.collectAsStateWithLifecycle()
+    val colors by model.deviceColors.collectAsStateWithLifecycle()
     Text("Appearance", style = MaterialTheme.typography.titleMedium)
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         listOf("System", "Light", "Dark").forEachIndexed { index, label ->
             SegmentedButton(selected = label == theme, onClick = { model.chooseTheme(label) },
                 shape = SegmentedButtonDefaults.itemShape(index, 3), label = { Text(label) })
         }
+    }
+    DisplaySwitch("Larger reading text", large, model::chooseSize)
+    if (Build.VERSION.SDK_INT >= 31) {
+        DisplaySwitch("Use device colors", colors, model::chooseDeviceColors)
+        Detail("Adapt the paper and navigation while keeping each person’s accent.")
+    }
+}
+
+@Composable
+private fun DisplaySwitch(label: String, enabled: Boolean, update: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .toggleable(enabled, role = Role.Switch, onValueChange = update),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }
 

@@ -1,6 +1,7 @@
 package app.twogether.android
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -27,7 +32,7 @@ object Spacing {
     val micro = 8.dp
 }
 
-private val LightInk = lightColorScheme(
+internal val LightInk = lightColorScheme(
     background = Color(0xFFFFF8F3), surface = Color(0xFFFFF8F3), surfaceContainerLowest = Color.White,
     surfaceContainer = Color(0xFFFFF0EE), surfaceContainerLow = Color(0xFFFFF4EF),
     surfaceContainerHigh = Color(0xFFF9E6E7), surfaceContainerHighest = Color(0xFFF1DDE0),
@@ -38,7 +43,7 @@ private val LightInk = lightColorScheme(
     secondaryContainer = Color(0xFFF9DFE5), onSecondaryContainer = Color(0xFF731636),
     outline = Color(0xFF8B737B), outlineVariant = Color(0xFFE9D8D6), error = Color(0xFFA42830),
 )
-private val DarkInk = darkColorScheme(
+internal val DarkInk = darkColorScheme(
     background = Color(0xFF191419), surface = Color(0xFF191419), surfaceContainerLowest = Color(0xFF271F27),
     surfaceContainer = Color(0xFF271F27), surfaceContainerLow = Color(0xFF211A21),
     surfaceContainerHigh = Color(0xFF342935), surfaceContainerHighest = Color(0xFF42323F),
@@ -62,8 +67,32 @@ private val LetterShapes = Shapes(
     large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp),
 )
 
+// Preserve the two authors' colors and check foregrounds against every
+// candidate surface. Only the canvas and navigation containers can adapt.
+private fun ratio(first: Color, second: Color): Float {
+    val a = first.luminance()
+    val b = second.luminance()
+    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+}
+
+internal fun readableSurfaces(base: ColorScheme, device: ColorScheme): ColorScheme {
+    fun checked(color: Color, fallback: Color): Color {
+        val labels = listOf(base.onSurface, base.onSurfaceVariant, base.primary, base.secondary, base.error)
+        return if (color.alpha == 1f && labels.all { ratio(color, it) >= 4.5f } &&
+            ratio(color, base.outline) >= 3f) color else fallback
+    }
+    return base.copy(
+        background = checked(device.background, base.background),
+        surface = checked(device.surface, base.surface),
+        surfaceContainer = checked(device.surfaceContainer, base.surfaceContainer),
+        surfaceContainerLow = checked(device.surfaceContainerLow, base.surfaceContainerLow),
+        surfaceContainerHigh = checked(device.surfaceContainerHigh, base.surfaceContainerHigh),
+    )
+}
+
 @Composable
-fun LetterTheme(theme: String, content: @Composable () -> Unit) {
+fun LetterTheme(theme: String, largeReading: Boolean = false, deviceColors: Boolean = false,
+                content: @Composable () -> Unit) {
     val dark = when (theme) { "Light" -> false; "Dark" -> true; else -> isSystemInDarkTheme() }
     val view = LocalView.current
     SideEffect {
@@ -73,11 +102,23 @@ fun LetterTheme(theme: String, content: @Composable () -> Unit) {
             isAppearanceLightNavigationBars = !dark
         }
     }
-    MaterialExpressiveTheme(
-        colorScheme = if (dark) DarkInk else LightInk,
-        typography = LetterType, shapes = LetterShapes, motionScheme = MotionScheme.expressive(),
-        content = content
-    )
+    val base = if (dark) DarkInk else LightInk
+    val context = LocalContext.current
+    val device = if (deviceColors && Build.VERSION.SDK_INT >= 31) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else null
+    val palette = remember(base, device) { if (device == null) base else readableSurfaces(base, device) }
+    val density = LocalDensity.current
+    val reading = remember(density, largeReading) {
+        if (largeReading && density.fontScale < 1.25f) Density(density.density, 1.25f) else density
+    }
+    CompositionLocalProvider(LocalDensity provides reading) {
+        MaterialExpressiveTheme(
+            colorScheme = palette,
+            typography = LetterType, shapes = LetterShapes, motionScheme = MotionScheme.expressive(),
+            content = content,
+        )
+    }
 }
 
 @Composable

@@ -25,11 +25,23 @@ class LetterViewModel @JvmOverloads constructor(
     vault: Vault = SecureVault(application),
 ) : AndroidViewModel(application) {
     private val appearance = application.getSharedPreferences("display", 0)
+    val largeReading = MutableStateFlow(appearance.getBoolean("largeReading", false))
+    val deviceColors = MutableStateFlow(appearance.getBoolean("deviceColors", false))
     val theme = MutableStateFlow(appearance.getString("theme", null) ?: "System")
     val letters = LetterController(api, vault, viewModelScope,
         if (Demo.enabled) AlarmDevice(application) else null)
     val reminderTap = MutableStateFlow<String?>(null)
     init { viewModelScope.launch { letters.start() } }
+
+    fun chooseSize(value: Boolean) {
+        largeReading.value = value
+        appearance.edit().putBoolean("largeReading", value).apply()
+    }
+
+    fun chooseDeviceColors(value: Boolean) {
+        deviceColors.value = value
+        appearance.edit().putBoolean("deviceColors", value).apply()
+    }
 
     fun chooseTheme(value: String) {
         theme.value = value
@@ -63,7 +75,9 @@ class MainActivity : ComponentActivity() {
                     model.run { followReminder(ticket) }
                 }
             }
-            LetterTheme(theme) { LetterApp(model, state) }
+            val large by model.largeReading.collectAsStateWithLifecycle()
+            val colors by model.deviceColors.collectAsStateWithLifecycle()
+            LetterTheme(theme, large, colors) { LetterApp(model, state) }
         }
     }
 

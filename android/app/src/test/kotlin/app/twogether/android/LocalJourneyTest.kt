@@ -90,7 +90,9 @@ class LocalJourneyTest {
         app.setContent {
             val state by model.letters.state.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
-                LetterTheme(mode) { LetterApp(model, state) }
+                val large by model.largeReading.collectAsStateWithLifecycle()
+                val colors by model.deviceColors.collectAsStateWithLifecycle()
+                LetterTheme(mode, large, colors) { LetterApp(model, state) }
             }
         }
 
@@ -116,6 +118,15 @@ class LocalJourneyTest {
         fun stable() = app.waitUntil(timeoutMillis = 12000) { !state().busy }
         stable()
         tap("Your account")
+        waitFor("Larger reading text")
+        tap("Larger reading text")
+        app.onNodeWithText("Larger reading text").assertIsOn()
+        tap("Use device colors")
+        app.onNodeWithText("Use device colors").assertIsOn()
+        capture("display")
+        tap("Use device colors")
+        tap("Larger reading text")
+        app.onNodeWithText("Larger reading text").assertIsOff()
         waitFor("Delete my account")
         tap("Delete my account")
         waitFor("Permanently delete this account?")

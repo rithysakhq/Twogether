@@ -7,12 +7,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.twogether.core.*
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.FormatStyle
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -75,7 +78,13 @@ fun Today(model: LetterViewModel, state: LetterState) {
             Phase.Revealed -> Revealed(day, pair.partner, model)
             Phase.Skipped -> Text("You both took today off. Tomorrow brings a new question.")
         }
-        Detail("Next question " + localTime(day.resetTime) + " in your time. Midnight in " + city(pair.zone) + ".")
+        val zone = ZoneId.systemDefault()
+        val local = day.resetTime.atZone(zone)
+        val time = local.format(DateTimeFormatter.ofPattern("EEE")) + " " +
+            local.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        val place = if (zone.id == pair.zone) " · " + city(pair.zone)
+                    else " here · midnight in " + city(pair.zone)
+        Detail("Next question " + time + place)
         if (state.offline) Quiet("Try connecting again") { model.run { refresh() } }
     }
 }
@@ -87,7 +96,7 @@ fun Revealed(day: Day, partner: String, model: LetterViewModel) {
     if (!day.unlocked) return
     var showOptions by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 540.dp) {
+        if (maxWidth >= 552.dp && LocalDensity.current.fontScale < 1.25f) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
                 Box(Modifier.weight(1f)) { ReplyNote(model, day, partner, theirs, false) }
                 Box(Modifier.weight(1f)) { ReplyNote(model, day, "You", mine, true) }
@@ -97,7 +106,7 @@ fun Revealed(day: Day, partner: String, model: LetterViewModel) {
             ReplyNote(model, day, "You", mine, true)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.small)) {
         TextButton(onClick = {
             model.run { perform(Operation.Favourite, mapOf("day" to day.id, "enabled" to (!day.favourite).toString())) }
         }) { Text(if (day.favourite) "Favourited" else "Favourite") }
