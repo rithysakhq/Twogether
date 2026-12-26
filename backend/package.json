@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22.14" },
   "scripts": {
+    "measure": "node performance.mjs",
     "start": "node local/server.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "inbox": "node local/inbox.mjs"
