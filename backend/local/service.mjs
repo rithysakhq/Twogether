@@ -7,16 +7,34 @@ const seconds = 1000
 const hash = s => createHash("sha256").update(s).digest("hex")
 const clean = text => typeof text === "string" ? text.trim().toLowerCase() : ""
 
-export async function start({ port = 47832, db = null, online = () => true } = {}) {
+export async function start({ port = 47832, db = null, online = () => true, now = Date.now } = {}) {
   const cluster = db ?? await openCluster()
   const codes = new Map()
   const sessions = new Map()
   const recent = new Map()
+  // Only work for the same mailbox queues up. In particular, verifying a
+  // challenge cannot race a replacement delivery or account deletion.
+  const pendingMail = new Map()
+  async function withMailbox(email, work) {
+    const previous = pendingMail.get(email) ?? Promise.resolve()
+    const current = previous.then(work, work)
+    pendingMail.set(email, current)
+    try {
+      return await current
+    } finally {
+      if (pendingMail.get(email) === current) pendingMail.delete(email)
+    }
+  }
+  async function retireCode(email) {
+    codes.delete(email)
+    await forget(email)
+  }
+
   const limit = (key, max, interval) => {
-    const now = Date.now()
-    const hits = (recent.get(key) ?? []).filter(time => time > now - interval)
+    const time = now()
+    const hits = (recent.get(key) ?? []).filter(stamp => stamp > time - interval)
     if (hits.length >= max) return false
-    recent.set(key, hits.concat(now))
+    recent.set(key, hits.concat(time))
     return true
   }
   const server = createServer(async (req, res) => {
@@ -58,43 +76,58 @@ export async function start({ port = 47832, db = null, online = () => true } = {
         const email = clean(data.email)
         if (!isAddress(email)) return error(400, "local_email")
         if (!limit("mail", 100, 60 * seconds)) return error(429, "slow_down")
-        if (req.url.endsWith("/otp")) {
-          if (!limit("send:" + email, 5, 15 * 60 * seconds)) return error(429, "slow_down")
-          const token = String(randomInt(0, 1000000)).padStart(6, "0")
-          const expires = Date.now() + 10 * 60 * seconds
-          codes.set(email, { digest: hash(token), expires, failures: 0 })
-          await deliver(email, token, expires)
-          return reply(200, {})
-        }
-        const pending = codes.get(email)
-        if (!pending || pending.expires <= Date.now() || pending.failures >= 5 ||
-            pending.digest !== hash(clean(data.token)) || data.type !== "email") {
-          if (pending) pending.failures++
-          return error(400, "invalid_code")
-        }
-        codes.delete(email)
-        await forget(email)
-        const id = await cluster.userFor(email)
-        const token = randomBytes(32).toString("base64url")
-        const ttl = 24 * 60 * 60
-        sessions.set(hash(token), { id, expires: Date.now() + ttl * seconds })
-        return reply(200, { access_token: token, token_type: "bearer", expires_in: ttl, user: { id } })
+        return await withMailbox(email, async () => {
+          if (req.url.endsWith("/otp")) {
+            if (!limit("send:" + email, 5, 15 * 60 * seconds)) return error(429, "slow_down")
+            const token = String(randomInt(0, 1000000)).padStart(6, "0")
+            const expires = now() + 10 * 60 * seconds
+            codes.delete(email)
+            await deliver(email, token, expires)
+            codes.set(email, { digest: hash(token), expires, failures: 0 })
+            return reply(200, {})
+          }
+          const pending = codes.get(email)
+          if (!pending || pending.expires <= now() || pending.failures >= 5 ||
+              pending.digest !== hash(clean(data.token)) || data.type !== "email") {
+            if (pending) {
+              pending.failures += 1
+              if (pending.failures >= 5 || pending.expires <= now()) await retireCode(email)
+            }
+            return error(400, "invalid_code")
+          }
+          await retireCode(email)
+          const id = await cluster.userFor(email)
+          const token = randomBytes(32).toString("base64url")
+          const ttl = 24 * 60 * 60
+          sessions.set(hash(token), { id, email, expires: now() + ttl * seconds })
+          return reply(200, { access_token: token, token_type: "bearer", expires_in: ttl, user: { id } })
+        })
       }
       const bearer = /^Bearer ([a-zA-Z0-9_-]+)$/i.exec(req.headers.authorization ?? "")
       const digest = hash(bearer?.[1] ?? "")
       const session = sessions.get(digest)
-      if (!session || session.expires <= Date.now()) return error(401, "signed_out")
+      if (!session || session.expires <= now()) {
+        sessions.delete(digest)
+        return error(401, "signed_out")
+      }
       if (req.url === "/auth/v1/logout") {
         sessions.delete(digest)
         return reply(200, {})
       }
       if (req.url !== "/rest/v1/rpc/together_v1") return error(404, "unavailable")
       if (typeof data.op !== "string" || data.op.length > 24) return error(400, "invalid")
-      const result = await cluster.call(session.id, data.op, data.arg ?? {})
-      if (result.deleted) {
-        for (const [key, entry] of sessions) if (entry.id === session.id) sessions.delete(key)
+      if (data.op === "delete") {
+        return await withMailbox(session.email, async () => {
+          if (sessions.get(digest) !== session || session.expires <= now()) return error(401, "signed_out")
+          const result = await cluster.call(session.id, data.op, data.arg ?? {})
+          if (result.deleted) {
+            for (const [key, entry] of sessions) if (entry.id === session.id) sessions.delete(key)
+            await retireCode(session.email)
+          }
+          return reply(200, result)
+        })
       }
-      return reply(200, result)
+      return reply(200, await cluster.call(session.id, data.op, data.arg ?? {}))
     } catch {
       // No request, authentication or database details in diagnostics.
       if (!res.headersSent) error(500, "unavailable")
@@ -119,6 +152,7 @@ export async function start({ port = 47832, db = null, online = () => true } = {
         server.close(resolve)
         server.closeAllConnections()
       })
+      await Promise.allSettled([...pendingMail.values()])
       for (const email of codes.keys()) await forget(email)
       if (!db) await cluster.close()
     }

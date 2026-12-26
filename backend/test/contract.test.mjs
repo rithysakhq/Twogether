@@ -12,13 +12,14 @@ const { start } = await import("../local/service.mjs")
 const { readMail } = await import("../local/mailbox.mjs")
 let db, service
 let online = true
+let elapsed = 0
 
 before(async () => {
   db = await openCluster({ until: 1 })
   const planted = await db.userFor("seed@example.test")
   await db.pool.query("insert into tw_private.people(id,name) values ($1, 'Seed')", [planted])
   await db.upgrade()
-  service = await start({ port: 0, db, online: () => online })
+  service = await start({ port: 0, db, online: () => online, now: () => Date.now() + elapsed })
 })
 after(async () => {
   await service?.close()
@@ -141,4 +142,58 @@ test("terminal companion observes the sealed protocol and cannot answer after un
     await assert.rejects(second.answer("Too late"))
     await fern.logout()
   } finally { await second.close() }
+})
+
+test("deleting an account retires the outstanding sign-in email on a second device", async () => {
+  const first = await signIn("Juniper")
+  const email = "juniper@example.test"
+  assert.deepEqual(await send("/auth/v1/otp", { email }), {})
+  const token = await readMail(email)
+  assert.equal((await first.call("delete", { confirm: first.id })).deleted, true)
+  const reply = await send("/auth/v1/verify", { email, token, type: "email" })
+  assert.equal(reply.error, "invalid_code")
+  await assert.rejects(() => readMail(email))
+  const next = await signIn("Juniper")
+  assert.notEqual(next.id, first.id)
+  assert.equal((await first.call("state")).error, "signed_out")
+  await next.logout()
+})
+
+test("only the newest code can be used once when two devices request mail together", async () => {
+  const email = "marigold@example.test"
+  const deliveries = await Promise.all([send("/auth/v1/otp", { email }), send("/auth/v1/otp", { email })])
+  assert.deepEqual(deliveries, [{}, {}])
+  const token = await readMail(email)
+  const attempt = () => send("/auth/v1/verify", { email, token, type: "email" })
+  const results = await Promise.all([attempt(), attempt()])
+  assert.equal(results.filter(r => r.error === "invalid_code").length, 1)
+  assert.equal(results.filter(r => r.access_token).length, 1)
+  await send("/auth/v1/logout", {}, results.find(r => r.access_token).access_token)
+})
+
+test("expired mail and an expired session cannot reopen a note or play a recording", async () => {
+  const email = "orchid@example.test"
+  const one = await signIn("Linden")
+  const two = await signIn("Orchid")
+  const invite = await one.call("invite")
+  const { pair, today } = await two.call("join", invite.invite)
+  const key = { pair: pair.id, day: today.id, prompt: today.prompt }
+  const clip = Buffer.alloc(24)
+  clip.write("ftypM4A ", 4)
+  await one.call("answer", { ...key, audio: clip.toString("base64") })
+  await two.call("answer", { ...key, text: "By the harbour" })
+  assert.ok((await two.call("audio", key)).audio)
+  assert.deepEqual(await send("/auth/v1/otp", { email }), {})
+  const token = await readMail(email)
+  elapsed += 10 * 60 * 1000
+  assert.equal((await send("/auth/v1/verify", { email, token, type: "email" })).error, "invalid_code")
+  await assert.rejects(() => readMail(email))
+  elapsed += 24 * 60 * 60 * 1000
+  for (const op of ["state", "history", "audio"]) {
+    assert.deepEqual(await two.call(op, key), { error: "signed_out" })
+  }
+  const fresh = await signIn("Orchid")
+  assert.equal(fresh.id, two.id)
+  assert.equal((await fresh.call("history", key)).memories.length, 1)
+  await fresh.logout()
 })
