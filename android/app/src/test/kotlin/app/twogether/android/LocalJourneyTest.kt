@@ -1,0 +1,197 @@
+package app.twogether.android
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.twogether.core.*
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Opt-in local integration with the Swift companion. Real network, controller,
+ * ViewModel and Compose content. This JVM test does not exercise Android Keystore. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [37])
+class LocalJourneyTest {
+    @get:Rule val app = createAndroidComposeRule<ComponentActivity>()
+
+    private class TestVault : Vault {
+        var saved: String? = null
+        override suspend fun read() = saved
+        override suspend fun write(value: String?) { saved = value }
+    }
+
+    private fun capture(label: String) {
+        val root = System.getenv("TW_EVIDENCE")?.takeIf { it.isNotBlank() } ?: return
+        app.waitForIdle()
+        val image = app.runOnIdle {
+            val view = app.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            bitmap
+        }
+        File(root, label + ".png").outputStream().use {
+            assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        image.recycle()
+    }
+
+    private fun waitFor(label: String) {
+        app.waitUntil("Waiting for " + label, timeoutMillis = 12000) {
+            app.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun tap(label: String, scroll: Boolean = true) {
+        waitFor(label)
+        val node = app.onNodeWithText(label)
+        if (scroll) node.performScrollTo()
+        node.performClick()
+    }
+
+    private fun type(value: String, index: Int = 0) {
+        app.onAllNodes(hasSetTextAction())[index].performTextInput(value)
+    }
+
+    @Test fun tradeNotesInBothOrders() {
+        val bridge = System.getenv("TW_BRIDGE")
+        assumeTrue("Requires the local synthetic companion", !bridge.isNullOrBlank())
+        val folder = File(requireNotNull(bridge))
+        fun write(name: String) = File(folder, name).writeText("ready")
+        fun read(name: String): String {
+            val marker = File(folder, name)
+            app.waitUntil("Local companion", timeoutMillis = 60000) { marker.length() > 0 }
+            return marker.readText()
+        }
+        fun otp(email: String) = Wire.format.parseToJsonElement(read(email)).jsonObject.getValue("token").jsonPrimitive.content
+        val api = LocalService(enabled = true, emulator = false)
+        val store = TestVault()
+        val model = app.runOnIdle { LetterViewModel(app.activity.application, api, store) }
+        var scale by mutableFloatStateOf(1f)
+        var mode by mutableStateOf("Light")
+        app.setContent {
+            val state by model.letters.state.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                LetterTheme(mode) { LetterApp(model, state) }
+            }
+        }
+
+        waitFor("Show me how")
+        capture("welcome")
+        tap("Show me how")
+        waitFor("Open both notes")
+        capture("example-locked")
+        tap("Open both notes")
+        waitFor("Get started")
+        capture("example-revealed")
+        tap("Get started")
+        waitFor("Send code")
+        val email = "mika@example.test"
+        type("Mika")
+        type(email, 1)
+        tap("Send code")
+        waitFor("Continue")
+        type(otp(email))
+        tap("Continue")
+        waitFor("Create an invitation")
+        fun state() = model.letters.state.value
+        fun stable() = app.waitUntil(timeoutMillis = 12000) { !state().busy }
+        stable()
+        val me = Wire.format.decodeFromJsonElement<Session>(
+            Wire.format.parseToJsonElement(requireNotNull(store.saved)).jsonObject.getValue("session"))
+        val guestEmail = "jo@example.test"
+        runBlocking { api.requestCode(guestEmail) }
+        val code = otp(guestEmail)
+        val guest = runBlocking { api.verify(guestEmail, code) }
+        fun denied(person: Session, key: DraftKey) {
+            val failure = runCatching { runBlocking { api.page(person, key.arguments) } }.exceptionOrNull()
+            assertEquals("pair_changed", (failure as? ServiceFailure)?.code)
+        }
+
+        var previous: String? = null
+        for (turn in 1..2) {
+            mode = if (turn == 1) "Light" else "Dark"
+            capture("pair-" + turn)
+            val invite = read("invite-" + turn)
+            tap("Enter a partner’s code")
+            waitFor("Pair with my partner")
+            type(invite)
+            tap("Pair with my partner")
+            waitFor("Send my note")
+            stable()
+            val key = requireNotNull(state().snapshot?.key)
+            assertNotEquals(previous, key.pair)
+            previous = key.pair
+            assertEquals("Fern", state().snapshot?.pair?.partner)
+            assertEquals("Australia/Brisbane", state().snapshot?.pair?.zone)
+            denied(guest, key)
+            write("joined-" + turn)
+            capture("today-" + turn)
+            if (turn == 1) {
+                scale = 1.55f
+                capture("today-large")
+                scale = 1f
+                read("sealed-1")
+                runBlocking {
+                    assertFalse(api.post(me, Operation.State).toString().contains("loaf"))
+                    assertTrue(api.page(me, key.arguments).memories.isEmpty())
+                }
+                app.onNodeWithText("warm loaf", substring = true).assertDoesNotExist()
+            }
+
+            type("The rosemary by our gate")
+            tap("Send my note")
+            if (turn == 2) {
+                waitFor("Sent and sealed")
+                assertNull(state().snapshot?.today?.theirs)
+                capture("waiting")
+                write("sealed-2")
+                read("replied-2")
+                app.runOnIdle { model.run { refresh() } }
+            }
+            waitFor("A warm loaf on the walk home")
+            app.onNodeWithText("The rosemary by our gate").assertExists()
+            stable()
+            assertTrue(state().snapshot?.today?.unlocked == true)
+            if (turn == 1) write("replied-1")
+            capture("reveal-" + turn)
+            tap("Favourite")
+            waitFor("Favourited")
+            tap("Memories", scroll = false)
+            waitFor("Favourites only")
+            app.waitUntil(timeoutMillis = 12000) { state().history.singleOrNull()?.favourite == true }
+            assertEquals("A warm loaf on the walk home", state().history.single().theirs?.text)
+            capture("memories-" + turn)
+            tap("Us", scroll = false)
+            waitFor("Edit my name")
+            capture("us-" + turn)
+            write("checked-" + turn)
+            read("ended-" + turn)
+            denied(me, key)
+            app.runOnIdle { model.run { refresh() } }
+            waitFor("Create an invitation")
+            assertTrue(state().history.isEmpty())
+            assertNull(state().snapshot?.today)
+            write("denied-" + turn)
+        }
+        tap("Sign out")
+        waitFor("Show me how")
+        app.waitUntil(timeoutMillis = 8000) { store.saved == null }
+        runBlocking { api.signOut(guest) }
+    }
+}

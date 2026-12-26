@@ -10,6 +10,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.twogether.core.*
 import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
 
 @Composable
@@ -47,7 +50,7 @@ fun Memories(model: LetterViewModel, state: LetterState) {
             items(state.history, key = { it.id }) { day ->
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.gap)) {
                     HorizontalDivider()
-                    Kicker(day.id)
+                    Kicker(LocalDate.parse(day.id).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)))
                     Text(day.question, style = MaterialTheme.typography.headlineMedium)
                     Revealed(day, pair.partner, model)
                 }
@@ -73,7 +76,7 @@ fun Us(model: LetterViewModel, state: LetterState) {
         Mark()
         Text(snapshot.me.name + " & " + pair.partner, style = MaterialTheme.typography.headlineLarge)
         Detail("Paired on " + localTime(Instant.parse(pair.since)))
-        Detail("Your shared day resets at midnight in " + pair.zone + ".")
+        Detail("Your shared day resets at midnight in " + city(pair.zone) + ".")
         if (pair.streak > 0) Detail(pair.streak.toString() + if (pair.streak == 1) " day of notes together" else " days of notes together")
         HorizontalDivider()
         if (editing) {

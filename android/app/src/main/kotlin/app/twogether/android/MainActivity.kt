@@ -18,10 +18,14 @@ import app.twogether.core.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-class LetterViewModel(application: Application) : AndroidViewModel(application) {
+class LetterViewModel @JvmOverloads constructor(
+    application: Application,
+    api: Letters = LocalService(Demo.enabled),
+    vault: Vault = SecureVault(application),
+) : AndroidViewModel(application) {
     private val appearance = application.getSharedPreferences("display", 0)
     val theme = MutableStateFlow(appearance.getString("theme", null) ?: "System")
-    val letters = LetterController(LocalService(Demo.enabled), SecureVault(application), viewModelScope)
+    val letters = LetterController(api, vault, viewModelScope)
     init { viewModelScope.launch { letters.start() } }
 
     fun chooseTheme(value: String) {

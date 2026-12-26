@@ -95,6 +95,10 @@ fun Kicker(text: String) {
 fun Action(title: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
     Button(onClick, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         shapes = ButtonDefaults.shapes(),
+        colors = ButtonDefaults.buttonColors(
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

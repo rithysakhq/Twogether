@@ -5,6 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -55,7 +59,7 @@ fun FirstMinute(model: LetterViewModel, state: LetterState) {
     val focus = LocalFocusManager.current
     var name by remember(state.name) { mutableStateOf(state.name) }
     var email by remember(state.email) { mutableStateOf(state.email) }
-    var verification by remember(state.step) { mutableStateOf("") }
+    val verification = remember(state.step) { TextFieldState() }
     val previous = when (state.step) {
         Step.Sealed, Step.Email -> Step.Welcome
         Step.Example -> Step.Sealed
@@ -118,17 +122,21 @@ fun FirstMinute(model: LetterViewModel, state: LetterState) {
                     Kicker("Local demo")
                     Text("Check your inbox", style = MaterialTheme.typography.headlineLarge)
                     Text("Enter the six digits sent to " + state.email + ". Your code lasts ten minutes.")
-                    OutlinedTextField(verification, { verification = it.filter(Char::isDigit).take(6) },
-                        Modifier.fillMaxWidth(), label = { Text("Email code") }, singleLine = true,
+                    OutlinedSecureTextField(
+                        state = verification, modifier = Modifier.fillMaxWidth(), label = { Text("Email code") },
+                        inputTransformation = InputTransformation {
+                            if (length > 6 || asCharSequence().any { it !in '0'..'9' }) revertAllChanges()
+                        },
+                        textObfuscationMode = TextObfuscationMode.Hidden,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        visualTransformation = PasswordVisualTransformation(), shape = MaterialTheme.shapes.small)
+                        shape = MaterialTheme.shapes.small)
                     Detail("Find your code in the local demo inbox on the computer running the service.")
-                    Action("Continue", enabled = verification.length == 6, busy = state.busy) {
+                    Action("Continue", enabled = verification.text.length == 6, busy = state.busy) {
                         focus.clearFocus()
-                        model.run { verify(verification) }
+                        model.run { verify(verification.text.toString()) }
                     }
                     Quiet("Send another code") {
-                        verification = ""
+                        verification.clearText()
                         model.run { requestCode(state.name, state.email) }
                     }
                 }
@@ -202,6 +210,8 @@ fun Pairing(model: LetterViewModel, state: LetterState) {
         Quiet("Sign out") { model.run { signOut() } }
     }
 }
+
+fun city(zone: String) = zone.substringAfterLast('/').replace('_', ' ')
 
 fun localTime(instant: Instant): String = DateTimeFormatter
     .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault()).format(instant)

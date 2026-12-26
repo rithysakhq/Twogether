@@ -73,7 +73,7 @@ fun Today(model: LetterViewModel, state: LetterState) {
             Phase.Revealed -> Revealed(day, pair.partner, model)
             Phase.Skipped -> Text("You both took today off. Tomorrow brings a new question.")
         }
-        Detail("Next question " + localTime(day.resetTime) + " in your time. Midnight in " + pair.zone.replace('_', ' ') + ".")
+        Detail("Next question " + localTime(day.resetTime) + " in your time. Midnight in " + city(pair.zone) + ".")
         if (state.offline) Quiet("Try connecting again") { model.run { refresh() } }
     }
 }

@@ -30,12 +30,15 @@ const home = process.env.TW_BUILD_HOME
 if (home) for (const [option, suffix] of Object.entries({
   "scratch-path": "build", "cache-path": "cache", "config-path": "config", "security-path": "security",
 })) swift.push("--" + option, join(home, "spm", suffix))
+const compose = process.argv.includes("--compose")
+const tests = compose
+  ? [":app:testDebugUnitTest", "--rerun", "--tests", "*LocalJourneyTest"]
+  : ["-PdomainOnly", ":core:test", "--rerun", "--tests", "*LocalPairTest"]
 try {
   await Promise.all([
     run("swift", swift),
     run(process.platform === "win32" ? "gradlew.bat" : "./gradlew",
-      ["--no-daemon", "--max-workers=1", "-PdomainOnly", ":core:test", "--rerun",
-        "--tests", "*LocalPairTest"], join(root, "android")),
+      ["--no-daemon", "--max-workers=1", ...tests], join(root, "android")),
   ])
   console.log("Both roles passed. Swift and Kotlin each sent first, observed the lock, verified history and denied former access.")
 } finally {
