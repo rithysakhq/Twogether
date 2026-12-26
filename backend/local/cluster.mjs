@@ -20,6 +20,18 @@ async function freePort() {
   return port
 }
 
+// The embedded server and the HTTP gateway both receive termination signals.
+// Drain the connection pool once before either caller stops the same database.
+class LocalPostgres extends EmbeddedPostgres {
+  #stopping
+  stop() {
+    return this.#stopping ??= (async () => {
+      await this.drain?.()
+      await super.stop()
+    })()
+  }
+}
+
 // No connection string, Docker daemon or inherited PG target. A new, private
 // database directory and password are allocated for each invocation.
 export async function openCluster({ until = Infinity } = {}) {
@@ -31,7 +43,7 @@ export async function openCluster({ until = Infinity } = {}) {
   const password = randomBytes(32).toString("hex")
   const port = await freePort()
   const user = "tw_runner"
-  const server = new EmbeddedPostgres({
+  const server = new LocalPostgres({
     databaseDir: join(root, "data"), port, user, password,
     authMethod: "scram-sha-256",
     initdbFlags: ["--encoding=UTF8", "--locale=C"],
@@ -45,11 +57,18 @@ export async function openCluster({ until = Infinity } = {}) {
     host: loopback, user, password, port, database: "postgres",
     max: 6, connectionTimeoutMillis: 3500, statement_timeout: 5000, ssl: false,
   })
-  let running = false
   let index = 0
-  const close = async () => {
+  let shuttingDown = false
+  pool.on("error", () => {
+    // node-postgres discards failed idle connections. Never log a client object.
+    if (!shuttingDown) console.warn("A local database connection closed. The next request will reconnect.")
+  })
+  server.drain = async () => {
+    shuttingDown = true
     await pool.end()
-    if (running) await server.stop()
+  }
+  const close = async () => {
+    await server.stop()
     await rm(root, { recursive: true, force: true })
   }
   async function upgrade(count = Infinity) {
@@ -73,7 +92,6 @@ export async function openCluster({ until = Infinity } = {}) {
   try {
     await server.initialise()
     await server.start()
-    running = true
     await pool.query(await readFile(new URL("./auth.sql", import.meta.url), "utf8"))
     await upgrade(until)
   } catch (error) {
