@@ -35,6 +35,7 @@ class Trouble(Exception):
         "export": "Choose a new file in a writable folder on this computer.",
         "visit_changed": "The date changed on another device. Check the current plan and try again.",
         "visit_date": "Choose today or a future date in your shared calendar.",
+        "microphone": "Couldn’t save a voice note. Check microphone access and AAC support, record for at least a second, or write instead.",
         "audio": "That recording couldn’t be played. Check your sound output and installed AAC codecs.",
         "locked": "Both of you need to answer before listening.",
         "storage": "Your keyring isn’t available. Unlock it or continue in memory for this session.",
@@ -107,6 +108,22 @@ def live_invite(invite: Document | None) -> Document | None:
     return None
 
 
+def valid_audio(data: bytes) -> bool:
+    return 16 <= len(data) <= 524288 and data[4:8] == b"ftyp"
+
+
+def decode_audio(encoded: str) -> bytes:
+    try:
+        if not isinstance(encoded, str) or len(encoded) > 699052:
+            raise Trouble("audio")
+        data = base64.b64decode(encoded, validate=True)
+    except (TypeError, ValueError):
+        raise Trouble("audio") from None
+    if not valid_audio(data):
+        raise Trouble("audio")
+    return data
+
+
 @dataclass(repr=False)
 class Journal:
     session: Document = field(default_factory=dict)
@@ -129,7 +146,22 @@ class Journal:
 
     def edit(self, text: str, pending: bool = False) -> None:
         if self.state.get("today", {}).get("state") == "open":
-            self.draft = dict(key=key(self.state), text=text, pending=pending) if text else None
+            clip = (self.draft or {}).get("clip")
+            self.draft = dict(key=key(self.state), text=text, pending=pending) if text or clip else None
+            if clip:
+                self.draft["clip"] = clip
+
+    def attach(self, data: bytes | None, seconds: int = 0) -> None:
+        if self.state.get("today", {}).get("state") != "open":
+            raise Trouble("day_changed")
+        if data is not None and (not valid_audio(data) or type(seconds) is not int or not 1 <= seconds <= 45):
+            raise Trouble("audio")
+        draft = self.draft or dict(key=key(self.state), text="")
+        draft.pop("clip", None)
+        if data is not None:
+            draft["clip"] = dict(encoded=base64.b64encode(data).decode("ascii"), seconds=seconds)
+        draft["pending"] = False
+        self.draft = draft if data is not None or draft["text"] else None
 
     def serialize(self) -> str:
         # Only a whitelisted, unanswered prompt can be restored without a connection.
@@ -148,6 +180,11 @@ class Journal:
             if record.get("state") and record["state"]["today"]["state"] == "open":
                 journal.draft = record.get("draft")
                 journal.apply(record["state"])
+                clip = (journal.draft or {}).get("clip")
+                if clip:
+                    decode_audio(clip["encoded"])
+                    if type(clip["seconds"]) is not int or not 1 <= clip["seconds"] <= 45:
+                        raise Trouble("storage")
             return journal
         except (KeyError, ValueError, TypeError, AttributeError):
             raise Trouble("storage") from None
@@ -264,13 +301,7 @@ class Service:
         if speaker not in ("mine", "theirs") or not unlocked(day) or not day[speaker].get("voice"):
             raise Trouble("locked")
         response = self.call(session, "audio", pair=pair, day=day["id"], speaker=speaker)
-        try:
-            data = base64.b64decode(response["audio"], validate=True)
-        except (TypeError, KeyError, ValueError):
-            raise Trouble("audio") from None
-        if not 16 <= len(data) <= 524288 or data[4:8] != b"ftyp":
-            raise Trouble("audio")
-        return data
+        return decode_audio(response.get("audio"))
 
     def sunday(self, session: Document, pair: str, week: str) -> Document:
         response = self.call(session, "history", pair=pair, sunday=week)

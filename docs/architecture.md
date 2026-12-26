@@ -39,7 +39,7 @@ The service is the privacy boundary. A first response, an unrelated account or a
 | English / Spanish questions, visit date | Yes | Yes | Yes | Yes | Yes |
 | Weekly private keepsake | Protected edit | Protected edit | Protected edit | In-memory edit | In-memory edit |
 | Explicitly share a reviewed copy | Share sheet | Sharesheet | Share sheet | Save a file | Save a file |
-| Short voice answer | AVFoundation | MediaRecorder | AVFoundation | Text input | Text input |
+| Short voice answer | AVFoundation | MediaRecorder | AVFoundation | Text input | GStreamer |
 | Authenticated replay | AVFoundation | MediaPlayer | AVFoundation | WinRT | GStreamer |
 | One-time personal reminder | Local notification | Inexact alarm | Local notification | — | — |
 | Profile, appearance, local export, unpair, sign out, deletion | Yes | Yes | Yes | Yes | Yes |

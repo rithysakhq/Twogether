@@ -9,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from letters import Journal, Service, Trouble, arguments, live_invite, local_time, local_zone
 from keyring_store import Vault
 from playback import Player
-from stationery import Gtk, Paper, action, box, inset, label, mark
+from recording import Recorder
+from stationery import Gtk, Paper, ReadingColumn, action, box, inset, label, mark
 from pages import Pages
 from gi.repository import Gio, GLib
 
@@ -19,6 +20,7 @@ class App(Gtk.Application, Pages):
         super().__init__(application_id="app.twogether.Letters.Local")
         self.api, self.book, self.vault = Service(), Journal(), Vault()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Letters")
+        self.recorder = Recorder()
         self.player, self.playing, self.play_id = Player(), None, 0
         self.safe = True
         self.active_page = "welcome"
@@ -77,6 +79,7 @@ class App(Gtk.Application, Pages):
         self.set_accels_for_action("app." + name, [key])
 
     def close(self, *_):
+        self.recorder.cancel()
         self.stop_playback()
         self.closed = True
         if self.save_source:
@@ -90,6 +93,10 @@ class App(Gtk.Application, Pages):
         if self.win.is_active():
             self.refresh()
         else:
+            if self.recorder.active:
+                self.recorder.cancel()
+                self.render()
+                self.notice("Recording cancelled when you left the window. Your text is here.")
             self.stop_playback()
             if self.save_source:
                 self.save()
@@ -284,13 +291,15 @@ class App(Gtk.Application, Pages):
 
     def send(self):
         draft = self.book.draft
-        if (self.active_page != "today" or self.busy or not draft or not draft["text"].strip()
+        if (self.active_page != "today" or self.busy or self.recorder.active or not draft
+                or not (draft["text"].strip() or draft.get("clip"))
                 or len(draft["text"]) > 1500 or self.book.state.get("today", {}).get("state") != "open"):
             return
         self.book.edit(draft["text"], pending=True)
         self.save()
         self.render()
-        self.change("answer", **arguments(self.book.state), text=draft["text"])
+        clip = {"audio": draft["clip"]["encoded"]} if draft.get("clip") else {}
+        self.change("answer", **arguments(self.book.state), text=draft["text"], **clip)
 
     def clear_history(self):
         self.week_page, self.week_choice, self.week_text, self.week_review = None, "this", "", False
@@ -359,6 +368,7 @@ class App(Gtk.Application, Pages):
                 self.history()
 
     def render(self):
+        self.recorder.cancel()
         self.stop_playback()
         # Release the old editor before detaching it from the focus chain.
         focus = self.win.get_focus()
@@ -388,7 +398,14 @@ class App(Gtk.Application, Pages):
         if not self.book.state.get("pair"):
             inner.set_valign(Gtk.Align.CENTER)
         self.compose(inner)
-        scroll.set_child(inner)
+        if self.active_page == "today":
+            inner.set_halign(Gtk.Align.FILL)
+            column = box()
+            column.append(inner)
+            column.set_layout_manager(ReadingColumn())
+            scroll.set_child(column)
+        else:
+            scroll.set_child(inner)
         self.workspace.append(scroll)
 
 

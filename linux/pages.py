@@ -2,7 +2,7 @@
 from datetime import date
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from letters import Trouble, arguments, compose_week, local_time, local_zone, unlocked, write_export
+from letters import Trouble, arguments, decode_audio, compose_week, local_time, local_zone, unlocked, write_export
 from stationery import Gdk, Gtk, action, box, entry, label, mark, note
 
 
@@ -176,6 +176,8 @@ class Pages:
         panel.append(info)
         body.append(panel)
         send = primary("Retry sending" if data.get("pending") else "Send my note", self.send)
+        voice = box(gap=6)
+        body.append(voice)
         body.append(send)
         buffer = text.get_buffer()
         buffer.set_text(data.get("text", ""))
@@ -188,7 +190,7 @@ class Pages:
                 send.set_label("Send my note")
             status = "Pending" if initial and data.get("pending") else "Private until you both answer"
             info.set_text(f"{status}   ·   {len(value):,} / 1,500")
-            send.set_sensitive(bool(value.strip()) and len(value) <= 1500)
+            send.set_sensitive(bool(value.strip() or data.get("clip")) and len(value) <= 1500)
 
         update(True)
         buffer.connect("changed", lambda *_: update())
@@ -199,7 +201,91 @@ class Pages:
         skip_label = ("Withdraw skip request" if day["skipRequested"]
                       else "Agree to skip today" if day["partnerSkip"] else "Suggest skipping today")
         args = arguments(self.book.state)
-        body.append(action(skip_label, lambda: self.change("skip", **args, enabled=not day["skipRequested"])))
+        skip = action(skip_label, lambda: self.change("skip", **args, enabled=not day["skipRequested"]))
+        body.append(skip)
+        self.voice_composer(voice, send, skip, data.get("clip"))
+
+    def voice_composer(self, row, send, skip, clip):
+        recorder = self.recorder
+        controls = box(horizontal=True, gap=8)
+        status = label("Opening microphone…", "companion")
+        status.set_visible(False)
+        controls.set_visible(False)
+        row.append(status)
+        row.append(controls)
+        stop = action("Stop recording", recorder.stop)
+        stop.set_sensitive(False)
+        controls.append(stop)
+        controls.append(action("Cancel recording", self.render))
+
+        def finished(result):
+            try:
+                if result is not None:
+                    self.book.attach(*result)
+                    self.save()
+                    self.notice()
+                else:
+                    self.notice(str(Trouble("microphone")))
+            except Trouble as error:
+                self.notice(str(error))
+            self.render()
+
+        def progress(message):
+            status.set_text(message)
+            stop.set_sensitive(recorder.elapsed >= 1 and not recorder.finishing)
+
+        def begin():
+            if self.busy or recorder.active:
+                return
+            self.stop_playback()
+            try:
+                recorder.start(progress, finished)
+            except Trouble as error:
+                self.notice(str(error))
+                return
+            self.notice()
+            start.set_visible(False)
+            if clip:
+                preview.set_visible(False)
+                discard.set_visible(False)
+            for button in (send, skip):
+                button.set_visible(False)
+            controls.set_visible(True)
+            status.set_visible(True)
+
+        if clip:
+            preview_label = f"Preview recording · 0:{clip['seconds']:02d}"
+
+            def listen():
+                stopping = self.playing and self.playing[0] is preview
+                self.stop_playback()
+                if stopping:
+                    return
+                def ended(failed):
+                    self.stop_playback()
+                    if failed:
+                        self.notice(str(Trouble("audio")))
+                try:
+                    self.player.start(decode_audio(clip["encoded"]), ended)
+                    self.playing = (preview, preview_label)
+                    preview.set_label("Stop preview")
+                except Trouble as error:
+                    self.notice(str(error))
+
+            def remove():
+                self.book.attach(None)
+                self.save()
+                self.render()
+
+            preview = action(preview_label, listen)
+            discard = action("Discard recording", remove)
+            row.append(preview)
+            secondary = box(horizontal=True, gap=6)
+            secondary.set_halign(Gtk.Align.CENTER)
+            secondary.append(discard)
+            row.append(secondary)
+        start = action("Record again" if clip else "Record a voice note · 45 sec", begin)
+        (secondary if clip else row).append(start)
 
     def reveal(self, body, day):
         if not unlocked(day):

@@ -1,7 +1,7 @@
 PREFIX ?= /usr/local
 APPDIR = $(DESTDIR)$(PREFIX)/lib/twogether
 APPLICATION = app.twogether.Letters.Local
-MODULES = twogether.py stationery.py keyring_store.py letters.py pages.py playback.py
+MODULES = twogether.py stationery.py keyring_store.py letters.py pages.py playback.py recording.py
 
 .PHONY: test run install
 test:

@@ -52,6 +52,29 @@ class ContractTests(unittest.TestCase):
             self.assertNotIn("omit", path.read_text())
             self.assertIn("Mint", path.read_text())
 
+    def test_protected_voice_crosses_only_the_same_draft(self):
+        person = dict(id="ash")
+        book = Journal(session=dict(user=person))
+        day = dict(state="open", id="2030-02-04", prompt="postcard-09")
+        sample = dict(me=person, pair=dict(id="one"), today=day)
+        book.apply(sample)
+        for audio, duration in [(b"", 1), (b"1234ftyp" + bytes(524281), 2),
+                                (b"1234ftyp" + bytes(12), 46), (bytes(20), 2)]:
+            with self.assertRaises(Trouble):
+                book.attach(audio, duration)
+        book.attach(b"1234ftyp" + bytes(12), 3)
+        self.assertEqual(book.draft["text"], "")
+        book.edit("Late breakfast", True)
+        saved = Journal.restore(book.serialize())
+        self.assertTrue(saved.draft["pending"])
+        self.assertEqual(saved.draft["clip"]["seconds"], 3)
+        saved.attach(None)
+        self.assertFalse(saved.draft["pending"])
+        self.assertEqual(saved.draft["text"], "Late breakfast")
+        self.assertNotIn("encoded", saved.serialize())
+        book.apply(dict(sample, today=dict(day, id="2030-02-05")))
+        self.assertIsNone(book.draft)
+
     def test_only_current_drafts_persist(self):
         person = dict(id="ash")
         book = Journal(session=dict(user=person))

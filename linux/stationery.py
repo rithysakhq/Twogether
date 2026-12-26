@@ -13,6 +13,32 @@ LIGHT = "FFF8F3 FFFFFF 281B25 725C68 AD2851 FFFFFF F9DFE5 246B62 E9D8D6 A42830".
 DARK = "191419 271F27 FFF5F1 D0B6C3 FF9BB3 281B25 492C39 84D6C4 4B3944 FFADB0".split()
 
 
+class ReadingColumn(Gtk.LayoutManager):
+    """A stable reading width inside a vertical scroller, including a voice preview."""
+    width = 636
+
+    def do_get_request_mode(self, widget):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, widget, orientation, for_size):
+        child = widget.get_first_child()
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            minimum = child.measure(orientation, -1)[0]
+            return minimum, max(minimum, self.width), -1, -1
+        width = min(self.width, for_size) if for_size >= 0 else self.width
+        return tuple(child.measure(orientation, width))
+
+    def do_allocate(self, widget, width, height, baseline):
+        child = widget.get_first_child()
+        minimum = child.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+        bounds = Gdk.Rectangle()
+        bounds.width = min(width, max(minimum, self.width))
+        bounds.x = (width - bounds.width) // 2
+        bounds.y = 0
+        bounds.height = height
+        child.size_allocate(bounds, -1)
+
+
 class Paper:
     def __init__(self):
         self.provider = Gtk.CssProvider()
