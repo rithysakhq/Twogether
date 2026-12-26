@@ -1,0 +1,36 @@
+# Twogether local service
+
+Use Node 24 and an ordinary, non-root account. From this directory, run
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm start
+```
+
+A new disposable PostgreSQL 17 cluster starts on a random loopback port. The HTTP endpoint binds only to 127.0.0.1 on port 47832. There is no connection string, external email, service key or remote fallback. Stop the foreground process with Control-C to discard all synthetic accounts, answers and sessions. Keep the server running while testing a relaunch. Set the same private 0700 directory in `TW_MAILBOX` for both terminals if you want a different mailbox.
+
+Use two different synthetic addresses such as `may@example.test` and `sam@example.test`. Request an email code on the client, then read it in a second private terminal with `npm run inbox -- may@example.test`. The single-use code expires in ten minutes. Changing devices uses the same email flow. A third address starts unrelated. This is a disposable development environment, never a public server. Do not use personal content.
+
+## Contract v1
+
+The local gateway stands in for GoTrue and PostgREST. It implements the OTP, email verification and logout routes under `/auth/v1`. Verification returns an opaque bearer token. The gateway authenticates it and sets the transaction-local subject before switching to the PostgreSQL authenticated role. Only POST to `/rest/v1/rpc/together_v1` is accepted for data. Send a JSON object containing `op` and `arg`. Failures have an `error` code. No table or media route is exposed.
+
+| Operation | Arguments | Result |
+|---|---|---|
+| state | none | me, optional pair and today |
+| profile | name, optional IANA zone | state, future invitations use this zone |
+| invite, cancelInvite | none | state, new code and expiry only at issue |
+| join | code | paired state |
+| answer | pair, day, prompt, text or base64 audio | state, exact repeat allowed |
+| skip | pair, day, prompt, enabled | state, both votes required before either sends |
+| history | pair, optional query, favourites, before | up to 20 mutual days and optional next cursor |
+| favourite, react | pair, day, enabled or reaction | state, favourites private, reaction on the other note |
+| audio | pair, day, speaker (mine or theirs) | base64 clip after reveal, no public link |
+| export | confirm with own user ID | name, zone and own current-pair text, dates and voice indicators |
+| unpair | pair, confirm with own user ID | both lose access to that relationship |
+| delete | current pair if paired, confirm with own user ID | local removal including linked records and sessions |
+
+An invitation lasts 24 hours. Replacement invalidates the old code. A pair retains the inviter's time zone and resets at its midnight. Shared days rotate through 72 stable prompts. A mutual skip leaves the day empty. The first answer cancels a pending vote. Only mutual days count towards streaks. No partner content is returned on an open day. History, search, favourites, reactions and clip access all require a current pair and a completed day. No realtime publication or push payload carries answers.
+
+The SQL files under `supabase/migrations` target a new isolated schema. The first creates the storage model, the second the public RPC and private helpers. Tests exercise a clean install and a populated upgrade between those versions. `local/auth.sql` is a substitute for a fresh cluster only. None of these files import a historical installation. Hosted account erasure needs a separate authenticated worker to process deletion requests. The local service performs the final deletion itself. Clips here are bounded database bytes, not an integration test of hosted object storage.

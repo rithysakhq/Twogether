@@ -1,13 +1,7 @@
-# Security
+# Privacy and security
 
-This repository is public-safe source code and documentation only.
+This branch is for isolated development with synthetic content. Do not connect the demo to an existing project. Never put a live project identifier, private record, invitation, token, account credential or recording into an issue, screenshot, test result or commit.
 
-Do not commit:
+Report a vulnerability privately to the repository owner using GitHub private vulnerability reporting when available. Describe the affected revision, platform and reproduction using synthetic accounts. Avoid public issues containing sensitive details.
 
-- `.env`, `.env.local`, or platform-specific environment files
-- Supabase service-role keys or database passwords
-- RevenueCat private keys or webhook secrets
-- Vercel, GitHub, or Expo access tokens
-- Native signing assets such as `.p8`, `.p12`, `.jks`, `.mobileprovision`, or `.pem`
-
-Client-side Expo variables may be committed only as placeholders in `.env.example`. Real values should live in local environment files or the deployment platform's encrypted environment variable store.
+Only the current pair may read a completed day. The data API has one authenticated entry point. The local service gives clients no database credentials and sends no email or notifications. The database, gateway, clients and device lifecycle must all be revalidated in an isolated staging environment before considering a release.
