@@ -33,10 +33,17 @@ import org.robolectric.annotation.GraphicsMode
 class LocalJourneyTest {
     @get:Rule val app = createAndroidComposeRule<ComponentActivity>()
 
-    private class TestVault : Vault {
-        var saved: String? = null
-        override suspend fun read() = saved
-        override suspend fun write(value: String?) { saved = value }
+    private class TestVault(private val path: File) : Vault {
+        private val key = TrialKey()
+        @Volatile var saved: String? = null
+            private set
+        override suspend fun read() = VaultFile(path, key).read()
+        override suspend fun write(value: String?) {
+            VaultFile(path, key).write(value)
+            val restored = read()
+            assertTrue(value == restored)
+            saved = restored
+        }
     }
 
     private fun capture(label: String) {
@@ -83,7 +90,7 @@ class LocalJourneyTest {
         }
         fun otp(email: String) = Wire.format.parseToJsonElement(read(email)).jsonObject.getValue("token").jsonPrimitive.content
         val api = LocalService(enabled = true, emulator = false)
-        val store = TestVault()
+        val store = TestVault(File(app.activity.noBackupFilesDir, "journey-fixture"))
         val model = app.runOnIdle { LetterViewModel(app.activity.application, api, store) }
         var scale by mutableFloatStateOf(1f)
         var mode by mutableStateOf("Light")

@@ -15,13 +15,28 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-class SecureVault(context: Context) : Vault {
-    private val alias = context.packageName + ".notes.v1"
-    private val file = AtomicFile(File(context.noBackupFilesDir, "letters-v1"))
+class SecureVault(context: Context) : Vault by VaultFile(
+    File(context.noBackupFilesDir, "letters-v1"),
+    DeviceKey(context.packageName + ".notes.v1"),
+)
+
+internal interface VaultKey {
+    val alias: String
+    fun key(create: Boolean): SecretKey
+    fun remove()
+}
+
+private class DeviceKey(override val alias: String) : VaultKey {
     private val provider = "AndroidKeyStore"
 
-    private fun key(create: Boolean): SecretKey {
+    override fun remove() {
+        KeyStore.getInstance(provider).apply { load(null) }.deleteEntry(alias)
+    }
+
+    override fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance(provider).apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }
         if (!create) throw ServiceFailure("secure_storage")
@@ -35,25 +50,36 @@ class SecureVault(context: Context) : Vault {
             generateKey()
         }
     }
+}
 
-    override suspend fun read(): String? = withContext(Dispatchers.IO) {
-        val bytes = try { file.readFully() } catch (_: FileNotFoundException) { return@withContext null }
+// The reminder receiver and the foreground activity may have different
+// Vault instances. AtomicFile needs coordination across both callers.
+internal class VaultFile(path: File, private val keys: VaultKey) : Vault {
+    private val file = AtomicFile(path)
+    private companion object { val mutex = Mutex() }
+
+    private suspend fun <T> transaction(block: () -> T): T = withContext(Dispatchers.IO) {
+        mutex.withLock { block() }
+    }
+
+    override suspend fun read(): String? = transaction {
+        val bytes = try { file.readFully() } catch (_: FileNotFoundException) { return@transaction null }
         if (bytes.size < 28) throw ServiceFailure("secure_storage")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes, 0, 12))
-        cipher.updateAAD(alias.toByteArray())
+        cipher.init(Cipher.DECRYPT_MODE, keys.key(false), GCMParameterSpec(128, bytes, 0, 12))
+        cipher.updateAAD(keys.alias.toByteArray())
         String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
     }
 
-    override suspend fun write(value: String?) = withContext(Dispatchers.IO) {
+    override suspend fun write(value: String?) = transaction {
         if (value == null) {
             file.delete()
-            KeyStore.getInstance(provider).apply { load(null) }.deleteEntry(alias)
-            return@withContext
+            keys.remove()
+            return@transaction
         }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key(true))
-        cipher.updateAAD(alias.toByteArray())
+        cipher.init(Cipher.ENCRYPT_MODE, keys.key(true))
+        cipher.updateAAD(keys.alias.toByteArray())
         require(cipher.iv.size == 12)
         val bytes = cipher.iv + cipher.doFinal(value.toByteArray())
         val stream = file.startWrite()
