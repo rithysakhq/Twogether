@@ -1,6 +1,7 @@
 """Small, strictly loopback-only adapter for the synthetic development service."""
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import os
@@ -31,6 +32,8 @@ class Trouble(Exception):
         "timezone": "Choose an IANA time zone such as Australia/Brisbane or UTC.",
         "length": "Write up to 1,500 characters.",
         "export": "Choose a new file in a writable folder on this computer.",
+        "audio": "That recording couldn’t be played. Check your sound output and installed AAC codecs.",
+        "locked": "Both of you need to answer before listening.",
         "storage": "Your keyring isn’t available. Unlock it or continue in memory for this session.",
     }
 
@@ -250,6 +253,18 @@ class Service:
 
     def state(self, session: Document, op: str = "state", **args: Any) -> Document:
         return validate(session, self.call(session, op, **args))
+
+    def audio(self, session: Document, pair: str, day: Document, speaker: str) -> bytes:
+        if speaker not in ("mine", "theirs") or not unlocked(day) or not day[speaker].get("voice"):
+            raise Trouble("locked")
+        response = self.call(session, "audio", pair=pair, day=day["id"], speaker=speaker)
+        try:
+            data = base64.b64decode(response["audio"], validate=True)
+        except (TypeError, KeyError, ValueError):
+            raise Trouble("audio") from None
+        if not 16 <= len(data) <= 524288 or data[4:8] != b"ftyp":
+            raise Trouble("audio")
+        return data
 
     def sunday(self, session: Document, pair: str, week: str) -> Document:
         response = self.call(session, "history", pair=pair, sunday=week)

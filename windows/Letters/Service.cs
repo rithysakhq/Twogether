@@ -74,6 +74,17 @@ public sealed class Service : IDisposable
         return page;
     }
 
+    public async Task<byte[]> Audio(Session session, string pair, Day day, bool mine)
+    {
+        if (!day.Unlocked || (mine ? day.Mine : day.Theirs)?.Voice != true) throw new ServiceException("locked");
+        var value = await Call(session, "audio", new { pair, day = day.Id, speaker = mine ? "mine" : "theirs" });
+        if (!value.TryGetProperty("audio", out var field) || field.ValueKind != JsonValueKind.String ||
+            !field.TryGetBytesFromBase64(out var bytes) || bytes.Length is < 16 or > 524288 ||
+            !bytes.AsSpan(4, 4).SequenceEqual("ftyp"u8))
+            throw new ServiceException("audio");
+        return bytes;
+    }
+
     public async Task<SundayLetter> Sunday(Session session, string pair, string sunday)
     {
         var value = await Call(session, "history", new { pair, sunday });

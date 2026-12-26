@@ -60,12 +60,26 @@ var linked = await api.State(second, "join", new { code });
 var key = linked.Key!;
 var request = key.Arguments();
 request["text"] = "The song on the bus";
+var audio = new byte[24];
+"ftypM4A "u8.CopyTo(audio.AsSpan(4));
+request["audio"] = Convert.ToBase64String(audio);
 var sealedDay = await api.State(first, "answer", request);
+request.Remove("audio");
+try { await api.Audio(first, key.Pair, sealedDay.Today!, true); throw new Exception("premature audio"); }
+catch (ServiceException e) when (e.Code == "locked") { }
 Require(sealedDay.Today!.State == "waiting", "waiting");
 Require((await api.State(second)).Today!.Theirs == null, "no second-client leak");
 request["text"] = "My window seat";
 var result = await api.State(second, "answer", request);
 Require(result.Today!.Unlocked, "mutual reveal");
+Require((await api.Audio(second, key.Pair, result.Today!, false)).SequenceEqual(audio), "authenticated bytes");
+async Task CheckInaccessible(Session who)
+{
+    try { await api.Audio(who, key.Pair, result.Today!, false); }
+    catch (ServiceException e) when (e.Code == "pair_changed") { return; }
+    throw new Exception("Stale playback must not succeed");
+}
+await CheckInaccessible(stranger);
 var history = await api.History(first, key.Pair, "window");
 Require(history.Memories.Single().Theirs?.Text == "My window seat", "history");
 await api.State(first, "favourite", new { pair = key.Pair, day = key.Day, enabled = true });
@@ -85,6 +99,7 @@ await Denied(stranger);
 await api.State(first, "unpair", new { pair = key.Pair, confirm = first.User.Id });
 Require((await api.State(second)).Pair == null, "unpair");
 await Denied(second);
+await CheckInaccessible(second);
 await api.SignOut(stranger);
 await api.SignOut(first);
 await api.SignOut(second);

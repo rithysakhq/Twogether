@@ -74,7 +74,9 @@ public partial class MainWindow
     {
         if (!day.Unlocked || day.Mine == null || day.Theirs == null) return;
         NoteCard(pair.Partner, Body(day.Theirs), true, day.Theirs.Reaction);
+        PlaybackButton(pair, day, false);
         NoteCard("You", Body(day.Mine), false, day.Mine.Reaction);
+        PlaybackButton(pair, day, true);
         var history = screen == Screen.Memories;
         ActionButton(day.Favourite ? "Remove favourite" : "Favourite", async () =>
         {

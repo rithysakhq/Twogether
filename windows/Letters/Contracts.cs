@@ -105,6 +105,7 @@ public sealed class ServiceException(string code) : Exception("Twogether could n
         "already_sent" => "An answer was already sent from another device.",
         "skip_closed" => "You can skip only before either of you answers.",
         "secure_storage" => "Private storage is unavailable. Check this computer’s account settings.",
+        "audio" => "Couldn’t play that recording. Check your sound output and Windows media components.",
         "locked" => "Both notes must be open first.",
         _ => "We couldn’t do that. Please try again."
     };

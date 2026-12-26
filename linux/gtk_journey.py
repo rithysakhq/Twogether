@@ -1,4 +1,5 @@
 """Opt-in GTK test for an isolated graphical session and disposable keyring."""
+import base64
 import json
 import os
 import subprocess
@@ -8,10 +9,26 @@ from pathlib import Path
 if not os.environ.get("TW_BRIDGE") or os.environ.get("TW_ISOLATED_GTK") != "1":
     raise SystemExit("Run with the test driver in a disposable desktop session.")
 
-from letters import Service, arguments
+from letters import Service, Trouble, arguments
+from playback import Player
 from twogether import App, Gtk, GLib
 
+class MutedPlayer(Player):
+    # The UI and decoder are real, but PCM goes only to a test sink.
+    received = 0
+
+    def output(self, gst):
+        sink = gst.ElementFactory.make("fakesink")
+        sink.set_property("signal-handoffs", True)
+        sink.set_property("sync", True)
+        def handoff(_, data, pad):
+            self.received += data.get_size()
+        sink.connect("handoff", handoff)
+        return sink
+
+
 app = App()
+app.player = MutedPlayer()
 app.vault.attributes = {"environment": "synthetic-ui-test"}
 peer_api = Service()
 mail = Path(os.environ["TW_BRIDGE"])
@@ -109,12 +126,30 @@ def journey():
     assert not peer_api.history(peer, args["pair"])["memories"]
     assert "Bread straight" not in app.vault.read()
     print("GTK Secret Service draft restored then cleared. First answer remained locked.")
-    peer_api.state(peer, "answer", **args, text="Warm cinnamon and apple")
+    tone = os.environ.get("TW_SYNTHETIC_AAC")
+    clip = {"audio": base64.b64encode(Path(tone).read_bytes()).decode("ascii")} if tone else {}
+    peer_api.state(peer, "answer", **args, text="Warm cinnamon and apple", **clip)
     app.refresh()
     yield
     assert shown("Warm cinnamon") and shown("Bread straight")
     assert "Warm cinnamon" not in app.vault.read()
     capture("reveal-light")
+    if tone:
+        assert "audio" not in app.vault.read()
+        tap("Play Finch’s voice note")
+        for _ in range(12):
+            yield
+            if app.player.received > 0 and app.playing is None:
+                break
+        assert app.player.received > 0 and app.playing is None and app.player.pipeline is None
+        print("GTK decoded authenticated AAC into an isolated PCM test sink.")
+        tap("Play Finch’s voice note")
+        yield
+        assert app.playing
+        capture("playing")
+        tap("Stop playback")
+        yield
+        assert app.playing is None and app.player.pipeline is None
     tap("Favourite")
     yield
     tap("Memories")
@@ -163,7 +198,14 @@ def journey():
     tap("Memories")
     yield
     print("GTK mutual reveal, favourite, history search, navigation and theme passed.")
+    prior = app.book.state["today"]
     peer_api.state(peer, "unpair", pair=args["pair"], confirm=peer["user"]["id"])
+    if tone:
+        try:
+            peer_api.audio(app.book.session, args["pair"], prior, "theirs")
+            raise AssertionError("Stale playback accessible")
+        except Trouble as error:
+            assert error.code == "pair_changed"
     app.refresh()
     yield
     assert not app.week_page and not app.week_text

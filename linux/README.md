@@ -28,3 +28,18 @@ tar -C "$stage" -czf "$stage/Twogether-linux.tar.gz" usr
 ```
 
 Package the staged usr tree with the dependencies above. The desktop entry expects twogether on PATH. Keep the installed program, CSS, mark, icon and desktop file together. No web engine, Java runtime or npm dependency is required by the desktop UI.
+
+## Audio and letters
+
+For replay install GStreamer 1.0 with introspection bindings, base, good, bad and libav plug-ins. Verify availability of appsrc, qtdemux, aacparse, avdec_aac, audioconvert, audioresample and autoaudiosink in your distribution. Playback requests a fresh authenticated clip for a revealed day and pushes a bounded byte buffer through [GStreamer appsrc](https://gstreamer.freedesktop.org/documentation/app/appsrc.html). Stop, loss of focus, navigation or completion clears the pipeline. Text works without the optional decoder. This desktop target does not record audio.
+
+For a muted decoder test in the same isolated environment as the GTK check, set `TW_SYNTHETIC_AAC` to a one-second mono AAC/M4A test tone before running the driver. Use synthetic audio only. The GTK journey substitutes a fakesink for the audio device and checks decoded PCM, stopping and denial of subsequent reads after unpairing. A local tone can be created with
+
+```sh
+fixture="$(mktemp -d)"
+export TW_SYNTHETIC_AAC="$fixture/tone.m4a"
+gst-launch-1.0 -q audiotestsrc num-buffers=43 samplesperbuffer=1024 ! audio/x-raw,rate=44100,channels=1 ! audioconvert ! avenc_aac ! aacparse ! mp4mux ! filesink location="$TW_SYNTHETIC_AAC"
+TW_ISOLATED_GTK=1 node tools/check-desktop.mjs --gtk
+```
+
+In Memories, Our Sunday Letter gathers a week of your own words from favourite days you both answered. Edits stay in memory until you change weeks or leave the session. Saving a separate plaintext copy requires review, confirmation and a new local filename. JSON exports use the same field allowlist as the other clients.

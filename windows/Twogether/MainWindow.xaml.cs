@@ -66,8 +66,8 @@ public partial class MainWindow : Window
         };
         save.Tick += (_, _) => Persist();
         Activated += async (_, _) => { if (ready && !busy && session != null) await Run(Refresh, quiet: true); };
-        Deactivated += (_, _) => { if (ready && session != null) Persist(); };
-        Closed += (_, _) => { clock.Stop(); Persist(); api.Dispose(); };
+        Deactivated += (_, _) => { StopPlayback(); if (ready && session != null) Persist(); };
+        Closed += (_, _) => { StopPlayback(); clock.Stop(); Persist(); api.Dispose(); };
         PreviewKeyDown += async (_, e) =>
         {
             if (busy || !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
@@ -221,6 +221,7 @@ public partial class MainWindow : Window
 
     private void Show(Screen next)
     {
+        StopPlayback();
         screen = next;
         send = null;
         Page.Children.Clear();

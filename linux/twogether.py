@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from letters import Journal, Service, Trouble, arguments, live_invite, local_time, local_zone
 from keyring_store import Vault
+from playback import Player
 from stationery import Gtk, Paper, action, box, inset, label, mark
 from pages import Pages
 from gi.repository import Gio, GLib
@@ -18,6 +19,7 @@ class App(Gtk.Application, Pages):
         super().__init__(application_id="app.twogether.Letters.Local")
         self.api, self.book, self.vault = Service(), Journal(), Vault()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Letters")
+        self.player, self.playing, self.play_id = Player(), None, 0
         self.safe = True
         self.active_page = "welcome"
         self.name = self.email = self.query = ""
@@ -75,6 +77,7 @@ class App(Gtk.Application, Pages):
         self.set_accels_for_action("app." + name, [key])
 
     def close(self, *_):
+        self.stop_playback()
         self.closed = True
         if self.save_source:
             GLib.source_remove(self.save_source)
@@ -86,8 +89,10 @@ class App(Gtk.Application, Pages):
     def activity_changed(self, *_):
         if self.win.is_active():
             self.refresh()
-        elif self.save_source:
-            self.save()
+        else:
+            self.stop_playback()
+            if self.save_source:
+                self.save()
 
     def tick(self):
         if self.closed:
@@ -341,6 +346,7 @@ class App(Gtk.Application, Pages):
                 self.history()
 
     def render(self):
+        self.stop_playback()
         # Release the old editor before detaching it from the focus chain.
         focus = self.win.get_focus()
         if focus and focus.is_ancestor(self.workspace):

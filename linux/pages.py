@@ -1,7 +1,7 @@
 """GTK screens. All service calls are serialized off the UI thread by the app."""
 from datetime import date
 
-from letters import arguments, compose_week, local_time, local_zone, unlocked, write_export
+from letters import Trouble, arguments, compose_week, local_time, local_zone, unlocked, write_export
 from stationery import Gdk, Gtk, action, box, entry, label, mark, note
 
 
@@ -200,7 +200,11 @@ class Pages:
         pair = self.book.state["pair"]
         args = dict(pair=pair["id"], day=day["id"])
         body.append(note(pair["partner"], day["theirs"], True))
+        if day["theirs"].get("voice"):
+            self.play_button(body, day, "theirs", "Play " + pair["partner"] + "’s voice note")
         body.append(note("You", day["mine"]))
+        if day["mine"].get("voice"):
+            self.play_button(body, day, "mine", "Play your voice note")
         controls = box(horizontal=True, gap=8)
         controls.append(action("Favourited" if day["favourite"] else "Favourite",
                                lambda: self.change("favourite", **args, enabled=not day["favourite"])))
@@ -208,6 +212,38 @@ class Pages:
         controls.append(action("Remove heart" if loved else "Love this",
                                lambda: self.change("react", **args, reaction="" if loved else "heart")))
         body.append(controls)
+
+    def stop_playback(self):
+        self.play_id += 1
+        self.player.stop()
+        if self.playing:
+            button, original = self.playing
+            self.playing = None
+            button.set_label(original)
+
+    def play_button(self, body, day, speaker, original):
+        account = self.book.session
+        pair = self.book.state["pair"]["id"]
+        def clicked():
+            stopping = self.playing and self.playing[0] is button
+            self.stop_playback()
+            if stopping:
+                return
+            ticket = self.play_id
+            def ended(failed):
+                self.stop_playback()
+                if failed:
+                    self.notice(str(Trouble("audio")))
+            def play(data):
+                if (self.play_id != ticket or account != self.book.session
+                        or self.book.state.get("pair", {}).get("id") != pair):
+                    return
+                self.player.start(data, ended)
+                self.playing = (button, original)
+                button.set_label("Stop playback")
+            self.perform(lambda: self.api.audio(account, pair, day, speaker), play)
+        button = action(original, clicked)
+        body.append(button)
 
     def archive(self, body):
         body.append(caption("OUR LETTERS"))
