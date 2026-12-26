@@ -24,6 +24,7 @@ The local gateway stands in for GoTrue and PostgREST. It implements the OTP, ema
 | visit | pair, visit as ISO date or empty string, expected previous date or empty string | state with optional shared visit date, conflicting edits return visit_changed |
 | invite, cancelInvite | expected active invitation ID or empty string | state, new code and expiry only at issue |
 | join | code | paired state |
+| reminder | pair, day, prompt, IANA zone, minute, quietFrom, quietUntil | one valid local delivery window for the caller’s unanswered question |
 | answer | pair, day, prompt, text or base64 audio | state, exact repeat allowed |
 | skip | pair, day, prompt, enabled | state, both votes required before either sends |
 | history | pair, optional query, favourites, before | up to 20 mutual days and optional next cursor |
@@ -57,3 +58,5 @@ Migration five keeps question IDs fixed across English and Spanish. English is t
 Run `npm run types` in this directory after adding a migration. [The catalog reader](local/catalog.mjs) starts a fresh local cluster and derives [database.types.ts](database.types.ts) from pg_catalog. The public type exposes the authenticated RPC. A separate server-only type maps private rows for schema review. The integration suite compares these declarations with a populated upgrade and fails on a different public RPC surface. No hosted project or Docker daemon is required.
 
 Migration six issues a random revision unrelated to the redeemable invitation. An unpaired account with a live code receives `invitationId` on refresh. Only the issuing response contains `invite.code`. Clients clear stored cards when the ID changes or disappears and send `expected` for replacements and cancellations. A stale attempt returns `invite_changed`. The original no-argument operation is supported for older development clients. An incomplete active relationship returns no history. On resume the service closes that relationship and releases the remaining membership, retaining historical rows and allowing a new invitation.
+
+Migration seven checks one personal reminder at a time. Clock fields are local minutes after midnight from 0 through 1439. Quiet hours include their start and exclude their end. Equal boundaries and times inside quiet hours are rejected. Only an open day can get a reminder. The earliest matching minute at least 30 seconds ahead must be before the shared reset. A skipped wall minute never moves into another hour. The delivery window closes at the next quiet minute, reset or one hour later, whichever comes first. This operation returns no text or voice. It creates no job and stores no device information.

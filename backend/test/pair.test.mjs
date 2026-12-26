@@ -368,3 +368,41 @@ test("an orphaned relationship remains private and does not prevent a fresh star
   const { rows } = await db.pool.query("select count(*)::int as n from tw_private.notes where pair=$1", [key.pair])
   assert.equal(rows[0].n, 2)
 })
+
+test("personal reminder checks caller, date, quiet hours and the couple's reset", async () => {
+  await at("2026-12-26T20:00:00Z")
+  const { a, b, ...key } = await partners("Reminder")
+  const outsider = await person("Clock")
+  const args = { ...key, zone: "America/Los_Angeles", minute: "1275", quietFrom: "1320", quietUntil: "480" }
+  const planned = await db.call(a, "reminder", args)
+  assert.deepEqual(planned, { pairId: key.pair, day: key.day, prompt: key.prompt, zone: args.zone,
+    fireAt: "2026-12-27T05:15:00Z", validUntil: "2026-12-27T06:00:00Z", reset: "2026-12-27T14:00:00Z" })
+  assert.equal((await db.call(outsider, "reminder", args)).error, "pair_changed")
+  assert.equal((await db.call(a, "reminder", { ...args, minute: "1320" })).error, "quiet_hours")
+  assert.equal((await db.call(a, "reminder", { ...args, minute: "120" })).error, "quiet_hours")
+  assert.equal((await db.call(a, "reminder", { ...args, minute: "480" })).error, "reminder_time")
+  assert.equal((await db.call(a, "reminder", { ...args, zone: "bad" })).error, "timezone")
+  assert.equal((await db.call(a, "reminder", { ...args, quietFrom: "x" })).error, "reminder_time")
+  assert.equal((await db.call(a, "reminder", { ...args, minute: "1440" })).error, "reminder_time")
+  await db.call(a, "answer", { ...key, text: "No need for a reminder" })
+  assert.equal((await db.call(a, "reminder", args)).error, "day_changed")
+  assert.deepEqual(await db.call(b, "reminder", args), planned)
+  await at("2026-12-27T14:00:00Z")
+  assert.equal((await db.call(b, "reminder", args)).error, "day_changed")
+  await db.call(a, "unpair", { ...key, confirm: a })
+  assert.equal((await db.call(b, "reminder", args)).error, "pair_changed")
+})
+
+test("reminders skip missing DST minutes, choose the first available repeat and respect ordinary daytime quiet hours", async () => {
+  await at("2026-03-08T08:00:00Z")
+  const { a, ...key } = await partners("ChangeClock")
+  const args = { ...key, zone: "America/Los_Angeles", minute: "150", quietFrom: "720", quietUntil: "780" }
+  assert.equal((await db.call(a, "reminder", args)).error, "reminder_time")
+  assert.equal((await db.call(a, "reminder", { ...args, minute: "180" })).fireAt, "2026-03-08T10:00:00Z")
+  await at("2026-11-01T07:00:00Z")
+  const autumn = { ...args, ...nextDay(key, (await db.call(a, "state")).today), minute: "90" }
+  assert.equal((await db.call(a, "reminder", autumn)).fireAt, "2026-11-01T08:30:00Z")
+  await at("2026-11-01T08:45:00Z")
+  assert.equal((await db.call(a, "reminder", autumn)).fireAt, "2026-11-01T09:30:00Z")
+  assert.equal((await db.call(a, "reminder", { ...autumn, minute: "725" })).error, "quiet_hours")
+})
