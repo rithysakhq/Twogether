@@ -7,6 +7,7 @@ namespace Twogether;
 
 public partial class MainWindow
 {
+    private readonly List<SundayEdit> edits = new();
     private SundayLetter? week;
     private string letterText = "", selection = "this";
     private bool reviewing;
@@ -25,7 +26,12 @@ public partial class MainWindow
         var latest = await api.Sunday(session, pair.Id, choice);
         var changed = week == null || week.PairId != latest.PairId || week.Author != latest.Author ||
                       week.Ending != latest.Ending || !week.Entries.SequenceEqual(latest.Entries);
-        if (changed) letterText = latest.Compose(state.Me.Name, pair.Partner);
+        if (changed)
+        {
+            if (edits.RemoveAll(row => row.Ending == latest.Ending && !row.Matches(latest)) > 0) Persist();
+            letterText = edits.FirstOrDefault(row => row.Matches(latest))?.Text
+                         ?? latest.Compose(state.Me.Name, pair.Partner);
+        }
         selection = choice;
         week = latest;
         reviewing = review && !changed;
@@ -54,15 +60,42 @@ public partial class MainWindow
         {
             var editor = Field("A letter in your words", letterText, true);
             editor.MinHeight = 270;
-            Label("Only your words and shared questions are included. Edits last until you change weeks or leave this session.", 15, "Muted");
+            var original = week;
+            Label("Edits stay protected on this PC. Changing favourite days, unpairing or signing out clears them.", 15, "Muted");
             var review = ActionButton("Review for sharing", () => OpenLetter(selection, true), true);
             void Update()
             {
                 letterText = editor.Text;
                 review.IsEnabled = !string.IsNullOrWhiteSpace(letterText) && letterText.EnumerateRunes().Count() <= 24000;
             }
-            editor.TextChanged += (_, _) => Update();
+            editor.TextChanged += (_, _) =>
+            {
+                if (week != original) return;
+                Update();
+                if (letterText.EnumerateRunes().Count() > 24000)
+                {
+                    Notice("Use up to 24,000 characters to save your edit.");
+                    return;
+                }
+                edits.RemoveAll(row => row.Ending == original.Ending);
+                edits.Insert(0, SundayEdit.Capture(original, letterText));
+                if (edits.Count > 2) edits.RemoveRange(2, edits.Count - 2);
+                save.Stop();
+                save.Start();
+            };
             Update();
+            ActionButton("Restore original…", () =>
+            {
+                if (week == original && state?.Pair?.Id == original.PairId &&
+                    Confirm("Replace your edits with the words from your favourite days?"))
+                {
+                    letterText = original.Compose(state.Me.Name, state.Pair.Partner);
+                    edits.RemoveAll(row => row.Ending == original.Ending);
+                    Persist();
+                    Show(Screen.Sunday);
+                }
+                return Task.CompletedTask;
+            });
         }
         ActionButton(selection == "this" ? "Last week" : "This week",
             () => OpenLetter(selection == "this" ? "previous" : "this"));

@@ -44,4 +44,4 @@ gst-launch-1.0 -q audiotestsrc num-buffers=43 samplesperbuffer=1024 ! audio/x-ra
 TW_ISOLATED_GTK=1 node tools/check-desktop.mjs --gtk
 ```
 
-In Memories, Our Sunday Letter gathers a week of your own words from favourite days you both answered. Edits stay in memory until you change weeks or leave the session. Saving a separate plaintext copy requires review, confirmation and a new local filename. JSON exports use the same field allowlist as the other clients.
+In Memories, Our Sunday Letter gathers a week of your own words from favourite days you both answered. The desktop keyring holds up to two recent edits. Reopening requires a fresh match on the account, relationship, week and favourite dates. Restore original discards an edit after confirmation. Signing out or leaving a pair clears these edits. Saving a separate plaintext copy requires review, confirmation and a new local filename. JSON exports use the same field allowlist as the other clients.

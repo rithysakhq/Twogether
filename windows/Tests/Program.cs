@@ -52,6 +52,19 @@ Require(LocalState.Capture(user, open, null, draft).Draft == draft, "own draft p
 Require(LocalState.Capture(user, open, null, draft with { Key = draft.Key with { Pair = "old" } }).Draft == null,
     "other pair draft dropped");
 var unlocked = open with { Today = open.Today! with { State = "revealed", Mine = new Note("Mint", false), Theirs = new Note("Lemon", false) } };
+var custom = page with { Author = user.User.Id, PairId = pair.Id };
+var edit = SundayEdit.Capture(custom, "The mint has grown.");
+var kept = LocalState.Capture(user, unlocked, null, draft, [edit]);
+var storedEdit = JsonSerializer.Deserialize<LocalState>(JsonSerializer.Serialize(kept, Contract.Json), Contract.Json)!
+    .Weekly!.Single();
+Require(kept.OpenDay == null && storedEdit.Matches(custom) && storedEdit.Text == "The mint has grown.",
+    "private weekly edit restores without a revealed snapshot");
+Require(!storedEdit.Matches(page) && !storedEdit.Matches(custom with { Entries = [custom.Entries[0]] }),
+    "weekly edit cannot cross authors or favourite sets");
+Require(LocalState.Capture(user, open with { Pair = null, Today = null }, null, null, [edit])
+    .Weekly!.Length == 0, "unpair drops weekly edits");
+Require(LocalState.Capture(user, open with { Pair = pair with { Id = "new-pair" } }, null, null, [edit])
+    .Weekly!.Length == 0, "new relationship cannot recover an edit");
 var saved = LocalState.Capture(user, unlocked, null, draft);
 Require(saved.OpenDay == null && saved.Draft == null, "no revealed content persisted");
 Console.WriteLine("C# shared vectors and private draft checks passed.");

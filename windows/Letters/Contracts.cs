@@ -86,14 +86,19 @@ public sealed record Draft(DraftKey Key, string Text, bool Pending, VoiceClip? C
 
     public override string ToString() => "Draft (private)";
 }
-public sealed record LocalState(Session Session, Snapshot? OpenDay, Invitation? Invite, Draft? Draft)
+public sealed record LocalState(Session Session, Snapshot? OpenDay, Invitation? Invite, Draft? Draft,
+                                SundayEdit[]? Weekly = null)
 {
-    public static LocalState Capture(Session session, Snapshot? snapshot, Invitation? invite, Draft? draft)
+    public static LocalState Capture(Session session, Snapshot? snapshot, Invitation? invite, Draft? draft,
+                                     IEnumerable<SundayEdit>? weekly = null)
     {
         var open = snapshot?.Today?.State == "open" && snapshot.Me.Id == session.User.Id
             ? snapshot.Validate(session) : null;
         return new(session, open, snapshot?.Pair is null ? invite : null,
-            open?.Key is not null && draft?.Key == open.Key ? draft : null);
+            open?.Key is not null && draft?.Key == open.Key ? draft : null,
+            weekly?.Where(edit => edit.Author == session.User.Id && (snapshot == null ||
+                (snapshot.Me.Id == session.User.Id && snapshot.Pair?.Id == edit.PairId)))
+                .DistinctBy(edit => edit.Ending).Take(2).ToArray());
     }
     public override string ToString() => "Local state (private)";
 }

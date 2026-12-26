@@ -130,9 +130,37 @@ class Journal:
     state: Document = field(default_factory=dict)
     invite: Document | None = None
     draft: Document | None = None
+    weekly: list[Document] = field(default_factory=list)
+
+    def _week_key(self, page: Document) -> Document:
+        user = self.session["user"]["id"]
+        pair = self.state.get("pair", {}).get("id")
+        if not pair or page.get("author") != user or page.get("pairId") != pair:
+            raise Trouble("pair_changed")
+        return dict(author=user, pair=pair, ending=page["ending"],
+                    days=[item["day"] for item in page["entries"]])
+
+    def saved_week(self, page: Document) -> str | None:
+        # Require a fresh server page before resolving a protected edit.
+        identity = self._week_key(page)
+        self.weekly = [row for row in self.weekly
+                       if row["key"]["ending"] != page["ending"] or row["key"] == identity]
+        return next((row["text"] for row in self.weekly if row["key"] == identity), None)
+
+    def edit_week(self, page: Document, text: str | None) -> None:
+        identity = self._week_key(page)
+        if not identity["days"] or (text is not None and len(text) > 24000):
+            raise Trouble("invalid")
+        self.weekly = [row for row in self.weekly if row["key"]["ending"] != page["ending"]]
+        if text is not None:
+            self.weekly.insert(0, dict(key=identity, text=text))
+            del self.weekly[2:]
 
     def apply(self, result: Document) -> None:
         self.state = validate(self.session, result)
+        pair = result.get("pair", {}).get("id")
+        self.weekly = [row for row in self.weekly if pair and row["key"]["pair"] == pair
+                       and row["key"]["author"] == self.session["user"]["id"]]
         if result.get("pair"):
             self.invite = None
         else:
@@ -164,19 +192,29 @@ class Journal:
         self.draft = draft if data is not None or draft["text"] else None
 
     def serialize(self) -> str:
-        # Only a whitelisted, unanswered prompt can be restored without a connection.
+        # A cached prompt can open offline. Weekly edits are accessible only
+        # after a fresh authorised history response with matching favourite dates.
         prompt = None
         if self.state and validate(self.session, self.state).get("today", {}).get("state") == "open":
             prompt = {k: self.state[k] for k in ("me", "pair", "today")}
         draft = self.draft if prompt and self.draft and self.draft["key"] == key(prompt) else None
-        return json.dumps(dict(session=self.session, state=prompt,
-                               invite=self.invite if not self.state.get("pair") else None, draft=draft))
+        return json.dumps(dict(session=self.session, state=prompt, weekly=self.weekly,
+                               invite=self.invite if not self.state.get("pair") else None, draft=draft),
+                          ensure_ascii=False)
 
     @classmethod
     def restore(cls, data: str) -> Journal:
         try:
             record = json.loads(data)
             journal = cls(session=record["session"], invite=live_invite(record["invite"]))
+            for row in record.get("weekly", [])[:2]:
+                identity, text = row["key"], row["text"]
+                if (identity["author"] != journal.session["user"]["id"] or not identity["pair"]
+                        or not isinstance(text, str) or len(text) > 24000
+                        or not isinstance(identity["days"], list) or not 1 <= len(identity["days"]) <= 7):
+                    raise Trouble("storage")
+                safe = {k: identity[k] for k in ("author", "pair", "ending", "days")}
+                journal.weekly.append(dict(key=safe, text=text))
             if record.get("state") and record["state"]["today"]["state"] == "open":
                 journal.draft = record.get("draft")
                 journal.apply(record["state"])

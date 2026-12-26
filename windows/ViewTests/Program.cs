@@ -157,6 +157,16 @@ internal static class Program
             await Tap("Memories");
             Check(Controls().Any(b => Equals(b.Content, "Remove favourite")));
             Capture("memories");
+            await Tap("Our Sunday Letter");
+            Type("A letter in your words", "The morning ferry");
+            for (int i = 0; i < 50 && vault.Load()?.Weekly?.Length != 1; i++) await Task.Delay(30);
+            Check(vault.Load()?.Weekly?.Single().Text == "The morning ferry");
+            await Tap("Last week");
+            await Tap("This week");
+            Check(window.Page.Children.OfType<TextBox>().Any(t => t.Text == "The morning ferry"));
+            await Tap("Review for sharing");
+            Capture("review");
+            await Tap("Back to memories");
             await Tap("Us");
             await Tap(Controls().Any(b => Equals(b.Content, "Use dark appearance"))
                 ? "Use dark appearance" : "Use light appearance");
@@ -165,6 +175,7 @@ internal static class Program
             await client.State(recipient, "unpair", new { pair = open.Pair!.Id, confirm = recipient.User.Id });
             await window.Refresh();
             Check(!Controls().Any(b => Equals(b.Content, "Memories")));
+            Check(vault.Load()?.Weekly?.Length == 0);
             await Tap("Sign out");
             Check(vault.Load() == null && !window.IsVisible);
             await client.SignOut(recipient);

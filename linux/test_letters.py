@@ -52,6 +52,35 @@ class ContractTests(unittest.TestCase):
             self.assertNotIn("omit", path.read_text())
             self.assertIn("Mint", path.read_text())
 
+    def test_weekly_edits_need_the_same_people_and_favourites(self):
+        page = json.loads((ROOT / "shared/sunday-v1.json").read_text())["page"]
+        person = dict(id=page["author"])
+        sample = dict(me=person, pair=dict(id=page["pairId"]),
+                      today=dict(state="open", id="2030-04-09", prompt="paper-01"))
+        book = Journal(session=dict(user=person))
+        book.apply(sample)
+        book.edit_week(page, "Remember the mint?")
+        payload = book.serialize()
+        self.assertNotIn("A tiny garden", payload)
+        self.assertNotIn("Which song", payload)
+        restored = Journal.restore(payload)
+        self.assertEqual(restored.saved_week(page), "Remember the mint?")
+        with self.assertRaises(Trouble):
+            restored.saved_week(dict(page, author="visitor"))
+        self.assertIsNone(restored.saved_week(dict(page, entries=page["entries"][:1])))
+        self.assertIsNone(restored.saved_week(page))
+        restored.edit_week(page, "")
+        self.assertEqual(restored.saved_week(page), "")
+        restored.edit_week(page, None)
+        self.assertIsNone(restored.saved_week(page))
+        restored.edit_week(page, "Remember the mint?")
+        restored.apply(dict(sample, pair=dict(id="next-pair")))
+        self.assertNotIn("Remember the mint?", restored.serialize())
+        with self.assertRaises(Trouble):
+            restored.edit_week(page, "stale")
+        restored.apply(dict(me=person))
+        self.assertFalse(restored.weekly)
+
     def test_protected_voice_crosses_only_the_same_draft(self):
         person = dict(id="ash")
         book = Journal(session=dict(user=person))

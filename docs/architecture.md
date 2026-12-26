@@ -37,12 +37,14 @@ The service is the privacy boundary. A first response, an unrelated account or a
 | Today, drafts, mutual skip and reveal | Yes | Yes | Yes | Yes | Yes |
 | History, search, favourites, reactions | Yes | Yes | Yes | Yes | Yes |
 | English / Spanish questions, visit date | Yes | Yes | Yes | Yes | Yes |
-| Weekly private keepsake | Protected edit | Protected edit | Protected edit | In-memory edit | In-memory edit |
+| Weekly private keepsake | Protected edit | Protected edit | Protected edit | Protected edit | Protected edit |
 | Explicitly share a reviewed copy | Share sheet | Sharesheet | Share sheet | Save a file | Save a file |
 | Short voice answer | AVFoundation | MediaRecorder | AVFoundation | WinRT | GStreamer |
 | Authenticated replay | AVFoundation | MediaPlayer | AVFoundation | WinRT | GStreamer |
 | One-time personal reminder | Local notification | Inexact alarm | Local notification | — | — |
 | Profile, appearance, local export, unpair, sign out, deletion | Yes | Yes | Yes | Yes | Yes |
+
+Windows and Linux retain up to two recent Sunday edits in the desktop account’s protected store. Reopening an edit requires a new authorised response for the same author, relationship, Sunday and ordered set of favourite dates. No share approval or partner reply is stored with an edit. Changes to favourites invalidate the saved text on the next check. Signing out or discovering a different relationship clears these edits.
 
 This table describes implemented paths. [Runtime evidence and checks](verification.md) have a narrower scope. Interface copy is English. Export includes the owner's current notes and voice indicators. A copy explicitly exported or shared is outside Twogether's protections. No subscription, production push or public web endpoint is enabled. The private service enforces access on the server. It does not provide end-to-end encryption.
 

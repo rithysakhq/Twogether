@@ -52,3 +52,22 @@ public sealed record SundayLetter(string Author, string PairId, DateOnly Ending,
     }
     public override string ToString() => "Sunday Letter (private)";
 }
+
+// Local edits have no partner answers, generated questions or delivery consent.
+// Resolve only against a fresh, validated Sunday page for this account.
+public sealed record SundayEdit(string Author, string PairId, DateOnly Ending, DateOnly[] Days, string Text)
+{
+    public static SundayEdit Capture(SundayLetter page, string text)
+    {
+        page.Validate(page.Author, page.PairId);
+        if (page.Entries.Length == 0 || text.EnumerateRunes().Count() > 24000)
+            throw new ServiceException("invalid");
+        return new(page.Author, page.PairId, page.Ending, page.Entries.Select(item => item.Day).ToArray(), text);
+    }
+
+    public bool Matches(SundayLetter page) => Author == page.Author && PairId == page.PairId &&
+        Ending == page.Ending && Days is { Length: > 0 and <= 7 } &&
+        Days.SequenceEqual(page.Entries.Select(item => item.Day));
+
+    public override string ToString() => "Sunday edit (private)";
+}

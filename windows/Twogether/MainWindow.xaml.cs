@@ -174,6 +174,8 @@ public partial class MainWindow : Window
         var saved = vault.Load();
         if (saved == null) { Show(Screen.Welcome); return; }
         session = saved.Session;
+        edits.Clear();
+        edits.AddRange((saved.Weekly ?? []).Where(row => row.Author == session.User.Id).Take(2));
         state = saved.OpenDay?.Validate(session);
         invite = saved.Invite is { Valid: true } ? saved.Invite : null;
         draft = saved.Draft?.Key == state?.Key ? saved.Draft : null;
@@ -197,7 +199,7 @@ public partial class MainWindow : Window
     {
         save.Stop();
         if (session == null) return;
-        try { vault.Save(LocalState.Capture(session, state, invite, draft)); }
+        try { vault.Save(LocalState.Capture(session, state, invite, draft, edits)); }
         catch (Exception) { Notice(new ServiceException("secure_storage").Guidance); }
     }
 
@@ -206,6 +208,7 @@ public partial class MainWindow : Window
         save.Stop();
         session = null; state = null; draft = null; invite = null;
         name = email = query = "";
+        edits.Clear();
         ClearLetter();
         offline = favourites = false;
         memories.Clear();
@@ -238,8 +241,10 @@ public partial class MainWindow : Window
         {
             memories.Clear(); cursor = null;
             ClearLetter();
+            if (destination == Screen.Sunday) destination = Screen.Today;
         }
         state = next;
+        edits.RemoveAll(row => row.Author != next.Me.Id || row.PairId != next.Pair?.Id);
         if (newPair)
         {
             query = ""; favourites = false; memories.Clear(); cursor = null;

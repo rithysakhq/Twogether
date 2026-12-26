@@ -252,7 +252,12 @@ def journey():
     tap("Review for sharing")
     yield
     assert shown("Review before sharing") and shown("A letter from the kitchen")
-    assert "A letter from the kitchen" not in app.vault.read()
+    yield
+    record = app.book.restore(app.vault.read())
+    assert "Warm cinnamon" not in app.vault.read()
+    assert record.state == {}  # no revealed snapshot restored offline
+    record.apply(peer_api.state(app.book.session))
+    assert record.saved_week(app.week_page) == "A letter from the kitchen"
     capture("review-light")
     tap("Back to editing")
     yield
@@ -260,6 +265,9 @@ def journey():
     tap("Last week")
     yield
     assert shown("Which day")
+    tap("This week")
+    yield
+    assert app.week_text == "A letter from the kitchen"
     tap("Back to memories")
     yield
     print("GTK Sunday Letter included own words, retained a private edit and stopped at review.")
@@ -305,7 +313,8 @@ def journey():
             assert error.code == "pair_changed"
     app.refresh()
     yield
-    assert not app.week_page and not app.week_text
+    assert not app.week_page and not app.week_text and not app.book.weekly
+    assert "A letter from the kitchen" not in app.vault.read()
     assert app.active_page == "pair" and not app.memories and not shown("Warm cinnamon")
     tap("Sign out")
     yield

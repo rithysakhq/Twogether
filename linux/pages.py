@@ -375,7 +375,10 @@ class Pages:
                 return
             changed = self.week_page != page
             if changed:
-                self.week_text = compose_week(page, self.book.state["me"]["name"], pair["partner"])
+                edit = self.book.saved_week(page)
+                self.week_text = (edit if edit is not None else
+                                  compose_week(page, self.book.state["me"]["name"], pair["partner"]))
+                self.save()
             self.week_page = page
             self.week_choice = week
             self.week_review = review and not changed
@@ -417,13 +420,29 @@ class Pages:
             buffer = text.get_buffer()
             buffer.set_text(self.week_text)
             review = primary("Review for sharing", lambda: self.open_letter(self.week_choice, True))
+            review.set_sensitive(bool(self.week_text.strip()) and len(self.week_text) <= 24000)
             def changed(*_):
+                if self.week_page != page:
+                    return
                 self.week_text = buffer.get_text(*buffer.get_bounds(), True)
                 review.set_sensitive(bool(self.week_text.strip()) and len(self.week_text) <= 24000)
+                if len(self.week_text) > 24000:
+                    self.notice("Use up to 24,000 characters to save your edit.")
+                    return
+                self.book.edit_week(page, self.week_text)
+                self.save_later()
+            def reset():
+                if self.week_page != page:
+                    return
+                self.book.edit_week(page, None)
+                self.week_text = compose_week(page, self.book.state["me"]["name"], self.book.state["pair"]["partner"])
+                self.save()
+                self.render()
             buffer.connect("changed", changed)
-            changed()
-            body.append(hint("Only your words and shared questions are included. Edits last until you change weeks or leave this session."))
+            body.append(hint("Edits stay in your keyring on this device. Changing favourite days, unpairing or signing out clears them."))
             body.append(review)
+            body.append(action("Restore original…", lambda: self.confirm(
+                "Restore original", "This replaces your edits with the words from your favourite days.", reset)))
         previous = self.week_choice == "previous"
         body.append(action("This week" if previous else "Last week",
                            lambda: self.open_letter("this" if previous else "previous")))
